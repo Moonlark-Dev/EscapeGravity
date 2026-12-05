@@ -33,7 +33,7 @@ PASS  离开引力圈后仍高于基础极速   speed=187.8
 PASS  深空滑行 2 秒保持 300   speed=300.0
 PASS  滑行不耗燃料   fuel=270.0
 PASS  最低级敌人的普通弹略低于玩家基准速度（138 < 150）   speed=138.0
-PASS  导弹转向率 0.525 rad/s   turn=0.532
+PASS  导弹转向率 0.525 rad/s   turn=0.525
 PASS  导弹碰撞半径 12
 PASS  深度 2 起的普通弹速度回到 150   speed=150.0
 PASS  持续指向玩家时不会按 5 秒定时脱锁
@@ -48,8 +48,8 @@ PASS  视野内导弹从炮塔外壳发射   muzzle=434
 PASS  视野外导弹仍从侧方 820px 进入   d=820
 PASS  锁定期导弹不与发射者结算碰撞   hp=50.0
 PASS  脱锁后导弹可以撞回发射者   hp=25.0
-PASS  锁定期导弹不会穿进敌人外壳   locked=5.8s min_clear=28.9
-PASS  锁定期导弹贴着外壳绕飞（横向绕行）   detour=474
+PASS  外壳挡在导弹与玩家之间时导弹会撞进外壳   d=432
+PASS  诱导到外壳上的导弹造成 25 伤害   hp=25.0
 PASS  键鼠操作只显示键盘键位
 PASS  手柄操作只显示手柄键位
 PASS  手柄方向键绑定到升级/商店卡槽   n=3
@@ -59,9 +59,9 @@ PASS  升级卡长说明自适应缩字号并完整放下   fs=10 h=125
 PASS  陨石磨损护盾 0.5   shield=19.50
 PASS  被玩家撞飞的陨石对敌人 5 伤害   hp=45.0
 PASS  大物质 3 XP / 自动吸取   xp=3
-PASS  260 吸取半径：300 外不吸引   d0=300 d1=300
-PASS  260 吸取半径：150 内被吸引   n0=150 n1=10
-PASS  高速远离时物质仍会追上并被吸收（不会被甩飞）   xp=3 d=420
+PASS  260 吸取半径：300 外不吸引   d0=300 d1=299
+PASS  260 吸取半径：150 内被吸引   n0=150 n1=9
+PASS  高速远离时物质仍会追上并被吸收（不会被甩飞）   xp=3 d=440
 PASS  每 100 XP 升级（1.4.0 经验 ×5）
 PASS  撞敌人：150 速度扣 1.5 倍伤害   dmg=2.93 shield=17.07
 PASS  撞天体：伤害随速度且低于撞敌人   dmg=1.96
@@ -81,8 +81,9 @@ PASS  进入安全区回满蓝条   energy=100.0
 PASS  进入安全区清除导弹
 PASS  进入安全区隐藏威胁信息
 PASS  离开安全区后消失，且不再有刷新倒计时
-PASS  高速进入安全区会被辅助装置刹停   v=11.6 d=11 hidden=true
-PASS  高速切向掠过安全区会被吸进圈内   d=12 v=11.5 hidden=true
+PASS  高速进入安全区会被辅助装置刹停   v=10.9 d=26 hidden=true
+PASS  高速切向掠过安全区不会被强行吸进圈内   d=1258 v=323.7 hidden=false
+PASS  朝安全区低速漂移仍会被捕获井送进圈内   d=8 hidden=true
 PASS  停靠完成（补给已结算）后斜向离开不再被反推   docked=true left=true t=2.9s fuel=5.8
 PASS  商店打开 3 件商品且不回燃料
 PASS  关闭商店回到游戏
@@ -124,7 +125,7 @@ PASS  干扰弹：使锁定导弹偏转并脱锁
 PASS  脉冲：移动方向左侧的导弹向左偏转   v=(-138, -145)
 PASS  脉冲：移动方向右侧的导弹向右偏转   v=(160, 120)
 PASS  脉冲：分界线随移动方向而非面向   left=(-161, -118) right=(166, 111)
-PASS  骇入协议改变导弹锁定目标为最近敌人   target=@Node2D@10737:<Node2D#353781156378>
+PASS  骇入协议改变导弹锁定目标为最近敌人   target=@Node2D@11253:<Node2D#367907572212>
 PASS  被黑入的导弹不再占用敌人 3 枚锁定名额
 PASS  黑入导弹追踪并击中敌人   hp=8.8/50.0
 PASS  骇入协议把敌方导弹转成友军   hacked=true
@@ -168,13 +169,25 @@ PASS  修整区在视野内时整个刷新周期被挡住
 PASS  燃料耗尽且无安全区/燃料道具 → 12s 后结束
 PASS  敌方导弹伤害 25（护盾 20 时一击结束）
 PASS  复活币自动消耗并恢复 8 护盾
-PASS  首个敌人在路线首段（约 1900~2400）   d=1929
+PASS  首个敌人在路线首段（约 1900~2400）   d=2029
 PASS  首个敌人使用路线第 0 个敌人点
 PASS  首个敌人位于未探索区域
 PASS  安全区在 50 燃料距离内刷新
 PASS  安全区使用路线预置点
 PASS  敌人按路线顺序取生成点
 PASS  第二个敌人比第一个更靠路线前方
+PASS  敌不会在玩家脸上生成（离玩家 ≥ 1900）   d=1900
+PASS  生成点不在屏幕内
+PASS  刷新出来的敌人立刻开始逼近
+PASS  双子中继站两座都离玩家足够远   n=2 d0=1900
+PASS  被玩家跑过后敌人以追击速度逼近   moved=360
+PASS  追击速度 = 蹲守 × 1.5（不是 18 px/s）   spd=360
+PASS  脱锁导弹会被敌人吸引而改向   turn=0.55
+PASS  停在场景里的导弹会被销毁
+PASS  寿命到期的导弹会被清出场景
+PASS  视野外命中会进入 HUD 命中反馈   n=1
+PASS  视野内命中只走世界伤害数字，不重复叠边缘标记
+PASS  击毁提示能说清伤害来源   导弹
 PASS  敌人生成时不可见且未被发现
 PASS  远离玩家时敌人按兵不动   d=0.0
 PASS  仇恨范围外不会开火
@@ -188,26 +201,26 @@ PASS  未发现导弹单独上限 2、不占直射名额   sneak=2 locked=0
 PASS  未发现导弹的射入方向偏向敌人   95/120
 PASS  进入屏幕即被发现
 PASS  发现后贴图淡入   a=0.05
-PASS  远离出生点仍有天体区块   near=24 total=39
+PASS  远离出生点仍有天体区块   near=20 total=34
 PASS  初始燃料 270（燃料槽 500 → 270）   fuel=270
 PASS  地图生成阶段预置隐藏路线   n=12
 PASS  路线按滚动窗口继续预生成   n=24
 PASS  路线不会往回走   min_fwd=0.350
 PASS  安全区最多间隔两个敌人（不会连续两段没有休整点）   max_gap=1
 PASS  路线至少有一个可用安全区   n=13
-PASS  安全区离两侧敌人都足够远   min=1159
+PASS  安全区离两侧敌人都足够远   min=1425
 PASS  检查站每 3 段出现一次   n=8
-PASS  检查站离两侧敌人都足够远   min=1218
+PASS  检查站离两侧敌人都足够远   min=1489
 PASS  检查站位于段中点、与安全区/商店分列两侧
 PASS  商店比安全区离路线更远
 PASS  每段路线经过某个天体的引力圈
-PASS  两个敌人之间的空白路径会生成加速天体   n=10
+PASS  两个敌人之间的空白路径会生成加速天体   n=9
 PASS  加速天体位于空白路径且避开安全区/商店/敌人
 PASS  路线段所在区块保证有天体
 PASS  敌人位置按路线顺序消耗
-PASS  安全区避开当前敌人（贴图留间隙）   d=1220 want=1220
+PASS  安全区避开当前敌人（贴图留间隙）   d=1340 want=1340
 PASS  已经够远的安全区点不被挪动
-PASS  敌人不会生成在天体内部或贴脸   d=1540 need=1380
+PASS  敌人不会生成在天体内部或贴脸   d=2528 need=1380
 PASS  敌人生成点完全在天体表面之外
 PASS  安全区不会生成在天体内部或贴脸   d=760 need=740
 PASS  安全区完整落在天体表面之外
@@ -217,13 +230,13 @@ PASS  天体最终落地校验拒绝内容区
 PASS  安全区之外仍能落天体
 PASS  路线预置安全点预留了天体空间
 PASS  玩家所在位置不会突然生成天体
-PASS  击败商店所在段的敌人后商店自动重定位   depth=2 d=7007
+PASS  击败商店所在段的敌人后商店自动重定位   depth=2 d=7478
 PASS  重定位后的商店绑定到新的路线段   leg=1 bound=2
 PASS  击败敌人前没有修整区
 PASS  空场等待 30 秒也不会按时间刷出修整区   safe=false shop=false
-PASS  击败敌人后立即刷新安全区   d=760
-PASS  击败敌人后立即刷新商店   d=0
-PASS  刷新出的安全区与商店互不重叠   d=1837
+PASS  击败敌人后立即刷新安全区   d=0
+PASS  击败敌人后立即刷新商店   d=731
+PASS  刷新出的安全区与商店互不重叠   d=720
 PASS  停靠立即刷新的安全区
 PASS  离开安全区后不启动刷新倒计时
 PASS  离开安全区 20 秒后仍然没有新安全区
@@ -265,7 +278,7 @@ PASS  精英词缀不再只堆血量（殉爆型血量更低）
 PASS  引力涡轮环绕行星每秒回 3 燃料   fuel=263.00
 PASS  相对论弹头按 400 px/s 给 +32 伤害   bonus=32.0
 PASS  近炸增幅：130px 内脱锁伤害翻倍并回 1.5 护盾   dmg=50.0 shield=11.50
-PASS  惯性制导篡改把脱锁弹反向黑入并锁定最近敌人   hacked=true target=@Node2D@25191:<Node2D#745260714245>
+PASS  惯性制导篡改把脱锁弹反向黑入并锁定最近敌人   hacked=true target=@Node2D@28456:<Node2D#843038328569>
 PASS  连锁殉爆只影响 450px 内导弹
 PASS  连锁殉爆让近处导弹脱锁并被吸向敌人
 PASS  质量投射器用脉冲把陨石轰飞   v=340
@@ -302,7 +315,7 @@ PASS  八层内容冒烟：五种敌人全部跑过实际模拟   ["turret", "ne
 PASS  初始安全区落在路线预置点
 PASS  初始商店落在路线预置点
 PASS  初始商店比安全区离玩家更远
-PASS  首个敌人落在路线预置点   d=1769
+PASS  首个敌人落在路线预置点   d=1220
 PASS  地图生成时填充了物质   matter=150
 PASS  普通层刷普通敌人而不是 boss   kind=twin
 PASS  倒数第二个检查站过去后立即刷出最终 boss   kind=boss depth=31
@@ -319,20 +332,20 @@ PASS  抢跑喷口把点按加力冲量提高 40/层   bonus=80.0 cd=0.24
 PASS  末路续航低血时回盾回蓝   shield=7.0 energy=24.0
 PASS  逃课流共有 5 张改装   mods=5
 PASS  逃课改装卡只抽逃课流改装   skip_beacon
-  bot seed=200 orbit=620 invuln=false -> hp=50 hits=0 t=60.0s state=0 dmg=
-  bot seed=300 orbit=700 invuln=true -> hp=25 hits=1 t=60.0s state=0 dmg=
-  bot seed=201 orbit=660 invuln=false -> hp=0 hits=2 t=53.9s state=0 dmg=
-  bot seed=301 orbit=790 invuln=true -> hp=0 hits=2 t=57.2s state=0 dmg=导弹
-  bot seed=202 orbit=700 invuln=false -> hp=50 hits=0 t=60.0s state=0 dmg=
-  bot seed=302 orbit=880 invuln=true -> hp=0 hits=2 t=39.9s state=0 dmg=导弹
-PASS  无敌机器人能靠诱导击毁炮塔（验证核心循环）   invuln kills 2/3
-PASS  普通机器人能靠点按加力撑过首个遭遇战（不被击穿）   normal survived 3/3 (kills 1)
-  long 无升级 -> kills=0 death_depth=1 t=35.0 dmg=17.6 late_t=0.0 late_dmg=0.0
-  long 欺骗劫持 -> kills=30 death_depth=0 t=294.0 dmg=150.0 late_t=13.6 late_dmg=10.0
+  bot seed=200 orbit=620 invuln=false -> hp=0 hits=2 t=18.9s state=0 dmg=外壳
+  bot seed=300 orbit=700 invuln=true -> hp=0 hits=2 t=23.2s state=0 dmg=导弹
+  bot seed=201 orbit=660 invuln=false -> hp=50 hits=0 t=9.7s state=4 dmg=导弹
+  bot seed=301 orbit=790 invuln=true -> hp=0 hits=1 t=8.5s state=0 dmg=
+  bot seed=202 orbit=700 invuln=false -> hp=0 hits=2 t=19.4s state=0 dmg=外壳
+  bot seed=302 orbit=880 invuln=true -> hp=0 hits=2 t=8.7s state=0 dmg=
+PASS  无敌机器人能靠诱导击毁炮塔（验证核心循环）   invuln kills 3/3
+PASS  普通机器人能靠点按加力撑过首个遭遇战（不被击穿）   normal survived 2/3 (kills 2)
+  long 无升级 -> kills=0 death_depth=1 t=35.0 dmg=5.9 late_t=0.0 late_dmg=0.0
+  long 欺骗劫持 -> kills=30 death_depth=0 t=281.7 dmg=104.5 late_t=14.3 late_dmg=5.9
 PASS  长局机器人有流派能击败 30 个敌人   kills=30
-PASS  无升级机器人末段明显更慢/更惨   base k=0 t=0.0 dmg=0.0 | best k=30 t=13.6 dmg=10.0
+PASS  无升级机器人末段明显更慢/更惨   base k=0 t=0.0 dmg=0.0 | best k=30 t=14.3 dmg=5.9
 PASS  无升级在长局里被拖死/打不动（kills <= 5）   kills=0 death_depth=1
-PASS  无升级 30 秒打不穿深度 30 的靶子   hp=128 time=30.0
-PASS  脉冲台球 能打穿深度 30 的靶子   hp=-47 time=10.3
-PASS  引力冲撞 能打穿深度 30 的靶子   hp=-66 time=11.2
-RESULT: 326 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 620.0, "invuln": false, "killed": false, "hits": 0, "time": 60.0166666666645, "state": 0 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": false, "hits": 1, "time": 60.0166666666645, "state": 0 }, { "seed": 201, "orbit": 660.0, "invuln": false, "killed": true, "hits": 2, "time": 53.9333333333316, "state": 0 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 2, "time": 57.199999999998, "state": 0 }, { "seed": 202, "orbit": 700.0, "invuln": false, "killed": false, "hits": 0, "time": 60.0166666666645, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 39.9166666666657, "state": 0 }], "invuln_kills": 2, "normal_survives": 3, "normal_kills": 1 }) (long: { "results": [{ "name": "无升级", "kills": 0, "death_depth": 1, "total_time": 35.0000000000006, "total_damage": 17.5507421998417, "late_time": 0.0, "late_damage": 0.0 }, { "name": "欺骗劫持", "kills": 30, "death_depth": 0, "total_time": 294.033333333333, "total_damage": 150.0, "late_time": 13.6333333333334, "late_damage": 10.0 }] })
+PASS  无升级 30 秒打不穿深度 30 的靶子   hp=153 time=30.0
+PASS  脉冲台球 能打穿深度 30 的靶子   hp=-47 time=10.5
+PASS  引力冲撞 能打穿深度 30 的靶子   hp=-6 time=5.9
+RESULT: 339 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 620.0, "invuln": false, "killed": true, "hits": 2, "time": 18.9166666666669, "state": 0 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": true, "hits": 2, "time": 23.25, "state": 0 }, { "seed": 201, "orbit": 660.0, "invuln": false, "killed": false, "hits": 0, "time": 9.7333333333334, "state": 4 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 1, "time": 8.46666666666667, "state": 0 }, { "seed": 202, "orbit": 700.0, "invuln": false, "killed": true, "hits": 2, "time": 19.4333333333335, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 8.70000000000001, "state": 0 }], "invuln_kills": 3, "normal_survives": 2, "normal_kills": 2 }) (long: { "results": [{ "name": "无升级", "kills": 0, "death_depth": 1, "total_time": 35.0000000000006, "total_damage": 5.87636876947739, "late_time": 0.0, "late_damage": 0.0 }, { "name": "欺骗劫持", "kills": 30, "death_depth": 0, "total_time": 281.733333333334, "total_damage": 104.519878151838, "late_time": 14.2800000000001, "late_damage": 5.9039756303675 }] })
