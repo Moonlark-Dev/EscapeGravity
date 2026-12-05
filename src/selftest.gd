@@ -1819,6 +1819,7 @@ func _test_body_clearance() -> void:
 
 	var r3 := _new_run(123)
 	_clear_arena(r3)
+	r3.tokens = 1
 	r3.ship.position = Vector2.ZERO
 	var shp: Vector2 = r3.route.shop_at(0)
 	r3.new_gravity_body(shp, 300.0, "planet", 1)
@@ -1845,6 +1846,7 @@ func _test_shop_binding() -> void:
 	var r := _new_run(126)
 	_clear_arena(r)
 	r.depth = 1
+	r.tokens = 1
 	r.route.next_shop = 1
 	var old_pos := Vector2(3000, 0)
 	r.shop_zone = r.make_zone("shop", old_pos)
@@ -1860,6 +1862,33 @@ func _test_shop_binding() -> void:
 		"leg=%d bound=%d" % [r.shop_route_leg, r.shop_bound_depth])
 	_kill(r)
 
+	# 没有任何代币时商店没有可买的东西：刷新修整区不能把信标搬走，也不能
+	# 凭空生成一座新商店；拿到代币后的下一次击杀才恢复正常刷新。
+	var r2 := _new_run(127)
+	_clear_arena(r2)
+	r2.depth = 1
+	r2.route.next_shop = 1
+	r2.tokens = 0
+	var keep_pos := Vector2(-3000, 0)
+	var keep: Zone = r2.make_zone("shop", keep_pos)
+	r2.shop_zone = keep
+	r2._refresh_rest_zones()
+	_check("没有任何代币时刷新修整区不会移动现有商店",
+		r2.shop_zone == keep and not r2.pending_shop_refresh)
+	_check("没有任何代币时不会凭空生成新的商店信标",
+		r2.shop_zone == keep and r2.shop_zone.position.distance_to(keep_pos) < 0.01,
+		"d=%.0f" % (r2.shop_zone.position.distance_to(keep_pos) if r2.shop_zone != null else -1.0))
+	var planned_shop: Vector2 = r2.route.shop_at(1)
+	r2.tokens = 1
+	var e2 := _make_enemy(r2, Vector2(0, -1000))
+	e2.in_view = true
+	r2.kill_enemy(e2)
+	_check("拿到代币后下一次击杀重新刷新商店",
+		r2.shop_zone != null and r2.shop_zone != keep
+		and r2.shop_zone.position.distance_to(planned_shop) < 1500.0,
+		"d=%.0f" % (r2.shop_zone.position.distance_to(planned_shop) if r2.shop_zone != null else -1.0))
+	_kill(r2)
+
 ## 修整区刷新语义：战斗区 → 修整区，只有击败敌人才刷新，而且没有倒计时。
 ## 安全区与商店都要覆盖“刷新”“正停靠时挂起、离开后立刻补上”两条路径。
 func _test_rest_zone_refresh() -> void:
@@ -1867,6 +1896,7 @@ func _test_rest_zone_refresh() -> void:
 	_clear_arena(r)
 	r.ship.position = Vector2.ZERO
 	r.ship.fuel = r.ship.fuel_max
+	r.tokens = 5
 	r.route.next_safe = 1
 	r.route.next_shop = 1
 	_check("击败敌人前没有修整区", r.safe_zone == null and r.shop_zone == null)

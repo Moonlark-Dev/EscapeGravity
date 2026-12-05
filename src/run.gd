@@ -917,6 +917,11 @@ func _clear_zone_of_other_zones(p: Vector2) -> Vector2:
 	return p
 
 func _spawn_shop_respawn() -> void:
+	# 没有任何代币时商店没有可买的东西：不刷新新信标。等玩家拿到代币后的
+	# 下一次击杀（或检查站刷新）再把它搬到新的路线节点。
+	if tokens <= 0:
+		pending_shop_refresh = false
+		return
 	var p := _next_route_shop_for_progress()
 	var clear := EG.ZONE_RADIUS + EG.BODY_CONTENT_MARGIN
 	if p == Vector2.ZERO:
@@ -1766,6 +1771,11 @@ func _refresh_rest_zones() -> void:
 		pending_safe_refresh = true
 	else:
 		_spawn_safe_respawn()
+	# 没有任何代币时商店没有可买的东西：保留现有信标、不刷新新的，等拿到
+	# 代币后的下一次击杀再把它搬到新的路线节点。
+	if tokens <= 0:
+		pending_shop_refresh = false
+		return
 	var shop_in_use: bool = shop_zone != null and is_instance_valid(shop_zone) and (shop_inside or state == State.SHOP)
 	if shop_zone != null and is_instance_valid(shop_zone) and not shop_in_use:
 		shop_zone.remove()
