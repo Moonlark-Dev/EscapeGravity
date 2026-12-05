@@ -1,4 +1,4 @@
-# Escape Gravity · 1.4.0
+# Escape Gravity · 1.5.0
 
 [![Build](https://github.com/Moonlark-Dev/EscapeGravity/actions/workflows/build.yml/badge.svg)](https://github.com/Moonlark-Dev/EscapeGravity/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -13,6 +13,23 @@
 - 许可：**MIT**（见 [`LICENSE`](LICENSE)；字体与引擎的第三方许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)）
 
 ## 更新日志
+
+### 1.5.0 更新
+
+本版把“技能”和“移动”拆成两条资源，并加入可以冲刺过去的安全锚点「检查站」。
+
+- **蓝条独立**：技能不再消耗燃料，改为消耗新的**蓝条（100 点，每秒回充 2.5）**。引擎推进/加力只烧燃料，技能只花蓝条；HUD 左上新增蓝色能量条，技能图标在蓝条不足时会变暗。安全区与检查站会把蓝条回满。
+- **安全区改为部分补给**：进入安全区只恢复**燃料槽的 10%** 并回满蓝条（不再补满燃料）。完整补给移交给检查站；「节能巡航」现在只降低引擎油耗，描述同步更新。
+- **新增特殊安全区「检查站」**：沿路线每 **3 段**出现一次，从出现起就**永久显示在雷达与屏幕方位标记上**。进入检查站会：
+  - 回满燃料与蓝条；
+  - 由站体发射可见导弹，**击毁当前已经刷新的敌人**（不计击杀/深度）；
+  - 可反复花 **1 代币**把护盾修满；
+  - 把**路线游标直接推进到检查站所在段**，之前被跳过的敌人、商店、安全区不再补刷；旧修整区会立刻挪到新游标前方。
+- **安全区可能间隔两个敌人**：普通路段按 55% 概率出现安全区，但不会连续两段缺失；检查站段不再重复刷安全区。安全区/检查站/商店仍互不重叠，并为天体预留空间。
+- **检查站外围狂暴**：玩家进入检查站 **2800px** 范围时，主敌人移动速度 **×1.22**、射击间隔 **÷1.25**（HUD 名称追加「狂暴」），自杀无人机速度 **×1.2**、转向 **×1.3**；首次进入范围会弹提示并播放警报。
+- 新增蓝色 `bar_fill_energy.png` 与闪电图标；HUD 条组、技能提示、玩法说明、截图同步更新。
+
+自测从 **259** 项增加到 **281** 项断言，全部通过。
 
 ### 1.4.0 更新
 
@@ -152,7 +169,7 @@ escape-gravity-release/
 │   ├── meteor.gd / matter.gd / zone.gd / decoy.gd / anchor.gd / fx.gd
 │   ├── assets.gd / audio.gd / store.gd / controls.gd
 │   ├── backdrop.gd           # 视差星云/星点
-│   └── selftest.gd           # 259 项无头断言 + 机器人可玩性验证
+│   └── selftest.gd           # 281 项无头断言 + 机器人可玩性验证
 ├── assets/                   # world / ui / audio / fonts
 ├── tools/                    # 素材生成、后期、构建、打包
 ├── docs/                     # ART.md / DESIGN_MAP.md / QA.md / 资产清单 / 截图
@@ -163,7 +180,7 @@ escape-gravity-release/
 技术要点：
 
 - **不用物理引擎**：自己的速度积分 + 圆-圆碰撞，数值与文档一致，也便于无头模拟和机器人测试。
-- **状态机**：`PLAYING / LEVELUP / SHOP / DESTROY / DEAD`，暂停由外壳控制；过场用黑色贴图淡入淡出。
+- **状态机**：`PLAYING / LEVELUP / SHOP / DESTROY / DEAD / REPLACE_SKILL / AWAKEN_CHOICE`，暂停由外壳控制；过场用黑色贴图淡入淡出。
 - **世界流式**：2048px 区块；远处区块卸载，天体节点复用贴图。
 - **所有随机**都由 `RandomNumberGenerator` 播种，便于复现。
 - **截图/自测模式**：`-- --selftest` 跑断言；`-- --shots=目录` 用导出包真实渲染截图；`-- --touch` 强制触屏 UI。
@@ -175,7 +192,7 @@ escape-gravity-release/
 
 ```bash
 godot --headless --path . -- --selftest
-# RESULT: 259 checks, 0 failed
+# RESULT: 281 checks, 0 failed
 ```
 
 ### 界面
@@ -185,9 +202,10 @@ godot --headless --path . -- --selftest
 | ![立绘](docs/shots/01_title.png) 标题 | ![玩法](docs/shots/02_howto.png) 玩法说明 |
 | ![战斗](docs/shots/04_battle.png) 战斗 HUD | ![雷达](docs/shots/10_threat_arc.png) 威胁弧与方位 |
 | ![升级](docs/shots/08_levelup.png) 升级三选一 | ![商店](docs/shots/07_shop.png) 商店 |
-| ![安全区](docs/shots/06_safezone.png) 安全区 | ![结束](docs/shots/09_gameover.png) 结算 |
-| ![触屏](docs/shots/12_touch.png) 触屏布局 | ![暂停](docs/shots/05_pause.png) 暂停 |
-| ![偏导母舰](docs/shots/13_aegis.png) 偏导母舰正面护盾 | ![双子](docs/shots/14_twin.png) 双子中继站与超载水雷 |
+| ![安全区](docs/shots/06_safezone.png) 安全区 | ![检查站](docs/shots/15_checkpoint.png) 检查站与代币修盾 |
+| ![结束](docs/shots/09_gameover.png) 结算 | ![触屏](docs/shots/12_touch.png) 触屏布局 |
+| ![暂停](docs/shots/05_pause.png) 暂停 | ![偏导母舰](docs/shots/13_aegis.png) 偏导母舰正面护盾 |
+| ![双子](docs/shots/14_twin.png) 双子中继站与超载水雷 | |
 
 ## 构建
 

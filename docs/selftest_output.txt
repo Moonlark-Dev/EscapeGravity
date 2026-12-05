@@ -71,15 +71,33 @@ PASS  安全区进入前只比飞船大一点   r=78
 PASS  安全区贴图初始缩小   scale=0.28
 PASS  进入瞬间半径直接设为最大
 PASS  扩张动画从缩小状态开始（半径已满）   scale=0.28
-PASS  进入安全区补满燃料
+PASS  进入安全区只补燃料槽的 10%   fuel=67.0
+PASS  进入安全区回满蓝条   energy=100.0
 PASS  进入安全区清除导弹
 PASS  进入安全区隐藏威胁信息
 PASS  离开安全区后消失，且不再有刷新倒计时
 PASS  高速进入安全区会被辅助装置刹停   v=11.6 d=11 hidden=true
 PASS  高速切向掠过安全区会被吸进圈内   d=12 v=11.5 hidden=true
-PASS  停靠完成（燃料已补满）后斜向离开不再被反推   docked=true left=true t=2.9s fuel=5.8
+PASS  停靠完成（补给已结算）后斜向离开不再被反推   docked=true left=true t=2.9s fuel=5.8
 PASS  商店打开 3 件商品且不回燃料
 PASS  关闭商店回到游戏
+PASS  技能消耗蓝条而不是燃料   energy=30.0 fuel=120.0
+PASS  蓝条不足时技能无法释放且不扣燃料
+PASS  蓝条每秒回复 2.5   energy=12.50
+PASS  安全区只补 10% 燃料并回满蓝条   fuel=127.0 energy=100.0
+PASS  检查站按路线节点生成且带段索引   leg=2
+PASS  进入检查站回满燃料/蓝条/加力槽   fuel=270.0 energy=100.0 boost=6.6
+PASS  检查站导弹击毁已经刷新的敌人   enemies=0
+PASS  进入检查站跳过旧路线游标   next=3 depth=4
+PASS  进入检查站隐藏威胁信息
+PASS  检查站花 1 代币修满护盾   tokens=1 shield=20.0
+PASS  护盾已满时不再扣代币
+PASS  离开检查站后刷新下一个信标   leg=5
+PASS  下一个检查站使用路线预置点
+PASS  接近检查站触发狂暴状态
+PASS  普通敌人在检查站外围更狂暴（射速更快、显示狂暴）   delay=1.60 name=炮塔 · 狂暴
+PASS  小型无人机在检查站外围更狂暴（提速）   v=552.0
+PASS  离开检查站外围后解除狂暴
 PASS  物品栏基础 2 格
 PASS  满栏时销毁后可放入新道具   ["repair", "flare"]
 PASS  5 格上限后不再提供物品栏卡
@@ -90,7 +108,7 @@ PASS  节能巡航把油耗降到 0.88
 PASS  油耗叠到 5 折后不再提供节能巡航
 PASS  2 格背包装满时仍能抽到物品栏扩建
 PASS  背包没满时也能抽到物品栏扩建
-PASS  脉冲消耗 10 燃料   fuel=260.0
+PASS  脉冲消耗 10 蓝条、不消耗燃料   energy=90.0 fuel=270.0
 PASS  脉冲使导弹脱锁
 PASS  脉冲冲量 200   v=200.0
 PASS  脉冲冷却 5s
@@ -151,8 +169,12 @@ PASS  初始燃料 270（燃料槽 500 → 270）   fuel=270
 PASS  地图生成阶段预置隐藏路线   n=12
 PASS  路线按滚动窗口继续预生成   n=24
 PASS  路线不会往回走   min_fwd=0.350
-PASS  两个敌人位置之间必有安全区
-PASS  安全区离两侧敌人都足够远   min=1206
+PASS  安全区最多间隔两个敌人（不会连续两段没有休整点）   max_gap=1
+PASS  路线至少有一个可用安全区   n=13
+PASS  安全区离两侧敌人都足够远   min=1159
+PASS  检查站每 3 段出现一次   n=8
+PASS  检查站离两侧敌人都足够远   min=1218
+PASS  检查站位于段中点、与安全区/商店分列两侧
 PASS  商店比安全区离路线更远
 PASS  每段路线经过某个天体的引力圈
 PASS  两个敌人之间的空白路径会生成加速天体   n=10
@@ -266,4 +288,4 @@ PASS  地图生成时填充了物质   matter=150
   bot seed=302 orbit=880 invuln=true -> hp=0 hits=2 t=11.4s state=0 dmg=
 PASS  无敌机器人能靠诱导击毁炮塔（验证核心循环）   invuln kills 3/3
 PASS  普通机器人也能至少击毁一次炮塔   normal kills 1/3
-RESULT: 259 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 700.0, "invuln": false, "killed": false, "hits": 0, "time": 21.5333333333334, "state": 4 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": true, "hits": 2, "time": 56.6166666666647, "state": 0 }, { "seed": 201, "orbit": 790.0, "invuln": false, "killed": false, "hits": 0, "time": 8.48333333333333, "state": 4 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 2, "time": 22.8666666666666, "state": 0 }, { "seed": 202, "orbit": 880.0, "invuln": false, "killed": true, "hits": 2, "time": 10.9000000000001, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 11.3833333333335, "state": 0 }], "invuln_kills": 3, "normal_kills": 1 })
+RESULT: 281 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 700.0, "invuln": false, "killed": false, "hits": 0, "time": 21.5333333333334, "state": 4 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": true, "hits": 2, "time": 56.6166666666647, "state": 0 }, { "seed": 201, "orbit": 790.0, "invuln": false, "killed": false, "hits": 0, "time": 8.48333333333333, "state": 4 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 2, "time": 22.8666666666666, "state": 0 }, { "seed": 202, "orbit": 880.0, "invuln": false, "killed": true, "hits": 2, "time": 10.9000000000001, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 11.3833333333335, "state": 0 }], "invuln_kills": 3, "normal_kills": 1 })

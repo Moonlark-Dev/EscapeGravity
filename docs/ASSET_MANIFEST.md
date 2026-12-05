@@ -85,12 +85,13 @@
 | `bar_fill_shield.png` | 64×16 | 护盾条填充：青→白渐变 |
 | `bar_fill_exp.png` | 64×16 | 经验条填充：紫→品红渐变 |
 | `bar_fill_fuel.png` | 64×16 | 燃料条填充：薄荷→黄绿渐变 |
+| `bar_fill_energy.png` | 64×16 | 蓝条填充：电蓝→冰蓝渐变（1.5.0） |
 | `bar_fill_boost.png` | 64×16 | 加力条填充：橙→琥珀 |
 | `bar_fill_hp.png` | 64×16 | 敌人血条填充：红→橙 |
 | `radar_plate.png` | 320×320 | 圆形雷达底盘：深色 + 同心圆 + 十字刻度 + 外圈（**底盘内已含网格**） |
 | `radar_sweep.png` | 320×320 | 雷达扫描扇形（约 70°，青色渐变透明），可旋转 |
 | `radar_player.png` | 28×28 | 玩家标记（白色小三角，朝上） |
-| `radar_zone.png` | 24×24 | 安全区标记（薄荷菱形） |
+| `radar_zone.png` | 24×24 | 安全区标记（薄荷菱形；检查站复用并染蓝） |
 | `radar_shop.png` | 24×24 | 商店标记（琥珀方形） |
 | `radar_enemy.png` | 28×28 | 敌人标记（红色圆点 + 环） |
 | `radar_threat.png` | 18×18 | 导弹/威胁标记（橙红小点） |
@@ -120,6 +121,7 @@
 | `icon_shield.png` | 64×64 | HUD 护盾小图标 |
 | `icon_exp.png` | 64×64 | HUD 经验小图标 |
 | `icon_fuel.png` | 64×64 | HUD 燃料小图标 |
+| `icon_energy.png` | 64×64 | HUD 蓝条闪电小图标（1.5.0） |
 | `icon_boost.png` | 64×64 | HUD 加力小图标 |
 | `icon_crosshair.png` | 64×64 | 危险/敌人图标 |
 | `vignette.png` | 1280×720 | 屏幕暗角（中心透明，四角 α≈120） |

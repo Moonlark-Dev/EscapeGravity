@@ -6,7 +6,7 @@
 
 《Escape Gravity》是一款 2D 俯视角、物理驱动、**没有直接攻击**的太空肉鸽。玩家只能推进、加力、释放技能，靠诱导敌人自己的追踪导弹撞上敌人来造成伤害。
 
-- 当前版本：**1.4.0**
+- 当前版本：**1.5.0**
 - 引擎：**Godot 4.7.2 stable**，GL Compatibility 渲染器
 - 逻辑分辨率：**1280×720**，`canvas_items` 拉伸 + `expand` 适配宽屏/刘海屏
 - 目标平台：**Windows x86_64**、**Android arm64-v8a（横屏）**
@@ -50,14 +50,14 @@ escape-gravity-release/
 │   ├── menu.gd                # 标题、暂停、设置、玩法说明
 │   ├── ui.gd                  # HUD、雷达、威胁弧、方位标记、触屏、升级/商店/结算
 │   ├── run.gd                 # 单局主控：状态机、生成、碰撞、XP、商店、燃料、深度
-│   ├── ship.gd                # 惯性、加力、燃料、护盾、操作辅助
+│   ├── ship.gd                # 惯性、加力、燃料、蓝条、护盾、操作辅助
 │   ├── missile.gd             # 敌方追踪导弹
 │   ├── enemy.gd               # 五种敌人：炮塔/导弹巢/偏导母舰/引力阱舰/双子中继站 + 精英词缀
 │   ├── meteor.gd              # 陨石
 │   ├── matter.gd              # 物质 / XP
-│   ├── zone.gd                # 安全区 / 商店
+│   ├── zone.gd                # 安全区 / 检查站 / 商店
 │   ├── galaxy.gd              # 程序化星系、区块流式、探索网格、刷新点
-│   ├── route.gd               # 隐藏行进路线：商店/安全区/敌人预置点
+│   ├── route.gd               # 隐藏行进路线：商店/安全区/检查站/敌人预置点
 │   ├── backdrop.gd            # 相机锚定的视差星云/星点
 │   ├── gravity_body.gd        # 天体引力
 │   ├── decoy.gd / anchor.gd / fx.gd
@@ -67,7 +67,7 @@ escape-gravity-release/
 │   └── selftest.gd            # 无头断言 + 机器人可玩性
 ├── assets/
 │   ├── world/                 # 56 张世界贴图
-│   ├── ui/                    # 65 张 UI 贴图
+│   ├── ui/                    # 67 张 UI 贴图
 │   ├── audio/                 # 23 个 WAV
 │   └── fonts/ui.ttc           # 中文字体
 ├── tools/                     # 素材生成、构建、打包脚本
@@ -93,29 +93,30 @@ escape-gravity-release/
 
 ## 关键玩法不变量
 
-这些行为是 1.0.8 从 1.0.5 基线重做、1.0.9 调整过升级与撞击、1.1.0 把修整区改为击杀即刷新、1.2.0 增加自杀无人机、1.3.0 扩充敌人生态与肉鸽流派、1.4.0 调整成长节奏与导弹绕飞后的基线，别无意改回去：
+这些行为是 1.0.8 从 1.0.5 基线重做、1.0.9 调整过升级与撞击、1.1.0 把修整区改为击杀即刷新、1.2.0 增加自杀无人机、1.3.0 扩充敌人生态与肉鸽流派、1.4.0 调整成长节奏与导弹绕飞、1.5.0 拆分蓝条并加入检查站后的基线，别无意改回去：
 
 - **导弹入场**：敌人在视野内时，从炮塔最近的三炮口之一 / 导弹巢前向口、`R+14` 处出膛；被发现的敌人在视野外仍按设计文档从玩家侧向 **820px** 进入。锁定期导弹不与来源敌人碰撞，避免刚出膛自爆。
 - **导弹引力**：锁定中与脱锁后都持续受天体引力（`MISSILE_GRAVITY_SCALE=0.6`）；引力强于转向能力时会把导弹拉离拦截线。只有玩家的辅助装置会平衡恒星引力，别把导弹也豁免。
 - **导弹锁定期绕飞（1.4.0）**：锁定中把所有敌舰外壳当实体障碍。`Missile._avoidance_steer` 在提前 220px 的预测里，如果航向会擦进“外壳 + 弹体 + 26px”就改朝绕壳切线；`Missile._resolve_hull_penetration` 再把位置硬性推回外壳外（外壳 + 弹体 - 0.5px），撞向舰体的速度分量改成切向滑行。**别再退回“只在来源敌人附近做一点偏转”的旧实现**：旧偏转方向算反、而且只处理 `current_enemy`，玩家用引力绕一圈时导弹会从敌人正中间穿过去。绕不开的导弹压进碰撞半径后会在 `_resolve_collisions` 里真的打中敌人；来源敌人在锁定中仍免碰撞（发射豁免），脱锁后才结算，诱导伤害循环不要改没。
-- **敌人刷新与发现**：按 `RunRoute` 预生成顺序取点（首段 1900~2400，之后 2100~2700）；两个敌人位置之间必有一个安全区，商店比安全区离路线更远。路线只用于布局、不渲染；不要改回随机方向刷新。敌人未进入玩家屏幕前不可见、不进雷达/方位/血条；玩家进入 `ENEMY_AGGRO_RANGE=2100` 后以 `1.5×` 速度逼近，贴图进入屏幕的同一帧才算 `discovered`。
+- **敌人刷新与发现**：按 `RunRoute` 预生成顺序取点（首段 1900~2400，之后 2100~2700）；**安全区最多间隔两个敌人**（`safe_active`：普通段 55% 且不会连续两段缺失，检查站段不出安全区），**检查站每 3 段一个**，商店比安全区离路线更远。路线只用于布局、不渲染；不要改回随机方向刷新。敌人未进入玩家屏幕前不可见、不进雷达/方位/血条；玩家进入 `ENEMY_AGGRO_RANGE=2100` 后以 `1.5×` 速度逼近，贴图进入屏幕的同一帧才算 `discovered`。
 - **未发现也会开火**：`enemy._fire_hidden` 在屏幕边缘外 180~320px 生成偷袭弹，切线初速让它绕弧切入；72% 的方向落在敌人方位 ±57° 内，其余全随机。偷袭弹 `sneak=true`，单独上限 `ENEMY_HIDDEN_MAX=2`，且**不占**正常 3 枚直射名额。别用 `locked_missile_count()` 把它们算进去，否则会挤掉正面齐射、破坏诱导循环。
-- **开局即有安全区与商店**：`_initial_spawn` 先生成路线首段安全区（`route.safe_at(0)`，并消费掉 `next_safe`），再放商店、生成首个敌人；修整区不需要首杀解锁。首段安全区在路线 35% 处、横向偏移 470~600，离飞船通常 ≥800px，不会被 700px 捕获圈在开局就拽走。之后每次击败敌人都由 `_refresh_rest_zones` 调用 `_spawn_safe_respawn` / `_spawn_shop_respawn` 按路线预置点刷新；路线缺失时才回退 `find_unexplored_point(700, 1875)`。不要把补给锁回首杀之后。
-- **安全区与敌人保持间距**：安全区预置在相邻两段敌人的中点（`SAFE_T=0.50`，首段 `SAFE_FIRST_T=0.35`），横向偏移 470~600，圆心离两侧敌人预置点 ≥1150；刷新时 `_clear_zone_of_enemies` 会按 `ZONE_ENEMY_CLEAR=520` 推开正在交战的敌人，敌人刷新校验同一间距（1220），差额沿安全区/商店径向滑出，不要退回 900px 的环形跳点。别再把安全区挪回贴着上一场战斗的位置。安全区出生时只有 `ZONE_ENTRY_RADIUS=78`，但所有间距/引力/燃料判定都用 `clearance_radius()`（恒为完整 280）；玩家到中心才扩张，扩张同一帧把 `radius` 设为 280，动画只影响外观。`gravity_ship_at` 在安全区整个 700px 影响圈内返回零（station-keeping），否则 3R 引力圈会把进站/停靠的飞船拖出去。
-- **安全区必须可靠吸入**：`assist_accel` 在 `clearance_radius()+ZONE_INFLUENCE_EXTRA`（700px）影响圈内把速度朝“指向圆心的目标速度”拉（`ZONE_CAPTURE_SPEED=520`、`ZONE_CAPTURE_ACCEL=1600`、`ZONE_CAPTURE_GAIN=3.2`），并压掉切向速度；`gravity_ship_at` 在**整个影响圈**内抵消天体引力，避免恒星引力把进站路线甩出去。高速切线/边缘掠过也会被吸进 R280 内停靠；玩家明确朝圈外推进（输入点积 < -0.35）时仍可脱离。进圈后由 1400 px/s² 反推停靠。**停靠完成（在圈内停稳过一次，`Zone.docked`）后必须立刻停止反推**：补满燃料的玩家斜向离开时不能继续沿 -vel 刹车，否则会被压在约 57 px/s、十几秒里烧掉几十点燃料；反推只在 `docked=false` 时生效，别退回“一直刹车、只靠输入点积放手”的旧实现。
+- **开局即有安全区/商店/检查站**：`_initial_spawn` 先生成路线首段安全区（`route.safe_at(0)`，并消费掉 `next_safe`），再放商店、物化第一个检查站、生成首个敌人；修整区不需要首杀解锁。首段安全区在路线 35% 处、横向偏移 470~600，离飞船通常 ≥800px，不会被 700px 捕获圈在开局就拽走。之后每次击败敌人都由 `_refresh_rest_zones` 调用 `_spawn_safe_respawn` / `_spawn_shop_respawn` 按路线预置点刷新；路线缺失时才回退 `find_unexplored_point(700, 1875)`。不要把补给锁回首杀之后。
+- **安全区/检查站与敌人保持间距**：安全区预置在相邻两段敌人的中点（`SAFE_T=0.50`，首段 `SAFE_FIRST_T=0.35`），横向偏移 470~600；检查站落在每第 3 段的中点、与安全区/商店相反一侧 520~680，圆心都离两侧敌人预置点 ≥1150。刷新时 `_clear_zone_of_enemies` 会按 `ZONE_ENEMY_CLEAR=520` 推开正在交战的敌人，敌人刷新校验同一间距（1220），差额沿安全区/商店径向滑出，不要退回 900px 的环形跳点。别再把安全区挪回贴着上一场战斗的位置。安全区出生时只有 `ZONE_ENTRY_RADIUS=78`，但所有间距/引力/燃料判定都用 `clearance_radius()`（恒为完整 280）；玩家到中心才扩张，扩张同一帧把 `radius` 设为 280，动画只影响外观。检查站从出现起就是完整 R280。`gravity_ship_at` 在安全区/检查站整个 700px 影响圈内返回零（station-keeping），否则 3R 引力圈会把进站/停靠的飞船拖出去。
+- **安全区/检查站必须可靠吸入**：`assist_accel` 对 `rest_zones()`（安全区 + 检查站）在 `clearance_radius()+ZONE_INFLUENCE_EXTRA`（700px）影响圈内把速度朝“指向圆心的目标速度”拉（`ZONE_CAPTURE_SPEED=520`、`ZONE_CAPTURE_ACCEL=1600`、`ZONE_CAPTURE_GAIN=3.2`），并压掉切向速度；`gravity_ship_at` 在**整个影响圈**内抵消天体引力，避免恒星引力把进站路线甩出去。高速切线/边缘掠过也会被吸进 R280 内停靠；玩家明确朝圈外推进（输入点积 < -0.35）时仍可脱离。进圈后由 1400 px/s² 反推停靠。**停靠完成（在圈内停稳过一次，`Zone.docked`）后必须立刻停止反推**：完成补给的玩家斜向离开时不能继续沿 -vel 刹车，否则会被压在约 57 px/s、十几秒里烧掉几十点燃料；反推只在 `docked=false` 时生效，别退回“一直刹车、只靠输入点积放手”的旧实现。
 - **物质必须可靠吸收**：`MATTER_ABSORB=260`，进入后 `MATTER_TRACTOR_LOCK=5s` 锁定，并以 `MATTER_TRACTOR_SPEED=1200`（高于飞船外部上限 720）直接追向飞船，`MATTER_COLLECT_RADIUS=40` 内拾取。即使玩家高速侧掠或正在远离，物质也会追上并被吸收，不能出现“靠近后被甩飞”的行为；别改回“只加一个小加速度 + 520 速度上限”。
-- **修整区只在击败敌人后立即刷新**：`kill_enemy()` 在 `depth += 1` 后调用 `Run._refresh_rest_zones()`，把安全区与商店各自移到**下一段路线预置点**（`_spawn_safe_respawn` → `route.safe_at`、`_spawn_shop_respawn` → `_next_route_shop_for_progress`，游标至少推进到当前深度）；顺序固定为先安全区、后商店，旧信标先移除，两者刷新后仍互不重叠。**没有任何倒计时**：不要重新引入 `ZONE_RESPAWN` / `SHOP_RESPAWN` / `safe_respawn_timer` / `shop_respawn_timer`，也不要恢复 `_maybe_refresh_shop`；离开安全区/商店本身不触发刷新（离开安全区 HUD 文案为“离开安全区 · 击败敌人后刷新下一个”）。击败敌人时若玩家正停靠在安全区（`safe_zone.entered`）或处于商店范围/商店面板（`shop_inside` / `state == State.SHOP`），刷新挂起为 `pending_safe_refresh` / `pending_shop_refresh`，由 `_leave_safe` / `_leave_shop` 在同一帧补刷，不能把区域从玩家脚下抽走。下一名敌人仍是击杀后 `DEPTH_SAFE_TIME=8` 秒刷新。
-- **空白路径可能藏加速天体**：`RunRoute._make_route_body` 有 42% 概率尝试把该段的天体锚点放进两个敌人之间的空白路径（`PATH_BODY_T=0.56~0.78`、横向 ≤160、半径 140~180），只有避开安全区/商店/两侧敌人/已生成路线天体时才接受，否则回退到原侧方锚点（`BODY_T=0.50`、偏移 380~480）。每段仍保证有一个天体锚点。
+- **修整区只在击败敌人后立即刷新**：`kill_enemy()` 在 `depth += 1` 后调用 `Run._refresh_rest_zones()`，把安全区与商店各自移到**下一段路线预置点**（若下一段按 `safe_active` 设计没有安全区，则保持 `safe_zone=null`，不要用随机点兜底）（`_spawn_safe_respawn` → `route.safe_at`、`_spawn_shop_respawn` → `_next_route_shop_for_progress`，游标至少推进到当前深度）；顺序固定为先安全区、后商店，旧信标先移除，两者刷新后仍互不重叠。**没有任何倒计时**：不要重新引入 `ZONE_RESPAWN` / `SHOP_RESPAWN` / `safe_respawn_timer` / `shop_respawn_timer`，也不要恢复 `_maybe_refresh_shop`；离开安全区/商店本身不触发刷新（离开安全区 HUD 文案为“离开安全区 · 击败敌人后刷新下一个”）。击败敌人时若玩家正停靠在安全区（`safe_zone.entered`）或处于商店范围/商店面板（`shop_inside` / `state == State.SHOP`），刷新挂起为 `pending_safe_refresh` / `pending_shop_refresh`，由 `_leave_safe` / `_leave_shop` 在同一帧补刷，不能把区域从玩家脚下抽走。下一名敌人仍是击杀后 `DEPTH_SAFE_TIME=8` 秒刷新。检查站不参与击杀刷新，只由 `_spawn_next_checkpoint` 在开局/离开时物化。
+- **空白路径可能藏加速天体**：`RunRoute._make_route_body` 有 42% 概率尝试把该段的天体锚点放进两个敌人之间的空白路径（`PATH_BODY_T=0.56~0.78`、横向 ≤160、半径 140~180），只有避开安全区/商店/检查站/两侧敌人/已生成路线天体时才接受，否则回退到原侧方锚点（`BODY_T=0.50`、偏移 380~480；有检查站的段换到另一侧）。每段仍保证有一个天体锚点。
 - **无限地图**：`Backdrop._process` 必须用相机中心 `c` 锚定图层；删掉 `c` 项会导致离开初始区块后背景消失。`Galaxy.LOAD_RADIUS=3`、`MAX_BODIES=90`，空区块保底一颗天体；`Galaxy._generate_chunk` 会为落在该区块的路线段补一颗行星；物质每 2 秒按飞船周边 3400px 数量补充，5200px 外回收。
 - **触屏右侧控制列**：底部加力 150px → 其上技能 92×2 → 再上物品栏 → 物品提示；代币读数在雷达下方。方位标记重叠时沿屏幕边缘错开。
 - **真惯性**：太空无阻力（`SHIP_DRAG=0`），松开推进保持速度；`SHIP_MAX_SPEED=150` 只是引擎可加速到的上限，超过后推进只用于转向/减速，不能把惯性压回；外部速度安全上限 `SHIP_SPEED_HARD=720`。别把全局硬上限加回 150。
-- **燃料按实际 Δv**：`ship.step` 只按本帧真正改变的速度量扣油；到极速后按住推进不耗油，滑行免费。加力槽同理，只有实际加速才消耗。
-- **环绕加速**：`BODY_GRAVITY_RANGE=3`（原 2）；`assist_accel` 在贴体 320px 内沿切线加速，速度 600 处淡出；离开引力圈后速度保留。安全区停靠反推上限 `SHIP_SAFE_BRAKE=1400`，以 600~720 进站要能在 R280 内停住；只有明确朝圈外推进时才放手。
-- **天体与内容双向避让**：新天体落点用 `Galaxy.body_fits()` 检查已加载天体、当前飞船、安全区/商店/敌人和**全部路线预置节点**；安全区/商店/敌人刷新用 `_clear_body_point()` 的 18 圈 × 24 方向环形搜索，安全区按完整 R280、敌人按外壳、天体按表面 + `BODY_CONTENT_MARGIN=160` 留白。别再把 `_clear_body_point` 的 clearance 传成 90/120。
-- **升级只在安全区结算**：`on_matter_collected` 打满经验只累加 `pending_levels` 并提示“待升级 ×N”，**不要**在游玩中调用 `begin_levelup`；`_enter_safe` 里才把攒下的次数逐张弹出。停靠期间继续吸物质攒出的新等级也应立刻弹面板。
+- **燃料按实际 Δv**：`ship.step` 只按本帧真正改变的速度量扣油；到极速后按住推进不耗油，滑行免费。加力槽同理，只有实际加速才消耗。**技能只花蓝条**：`ship.energy`（上限 100、2.5/s 回充）由 `cast_skill` 扣，安全区/检查站回满；不要再从技能里扣 `ship.fuel`。
+- **检查站（1.5.0）**：`_spawn_next_checkpoint` 常驻一个检查站标记；进入时 `_enter_checkpoint` 回满燃料/蓝条/加力槽、清导弹陨石、`_checkpoint_fire` 用可见导弹击毁所有已刷新敌人（不计击杀/深度）、`_skip_route_to_checkpoint` 把 `next_enemy/next_safe/next_shop/depth` 推到检查站所在段并跳过旧节点、`_refresh_rest_zones` 把旧修整区挪到新游标前方；站内可花 1 代币修满护盾。离开时移除旧站并物化下一个。不要把检查站做成普通安全区或按击杀刷新。
+- **环绕加速**：`BODY_GRAVITY_RANGE=3`（原 2）；`assist_accel` 在贴体 320px 内沿切线加速，速度 600 处淡出；离开引力圈后速度保留。安全区/检查站停靠反推上限 `SHIP_SAFE_BRAKE=1400`，以 600~720 进站要能在 R280 内停住；只有明确朝圈外推进时才放手。
+- **天体与内容双向避让**：新天体落点用 `Galaxy.body_fits()` 检查已加载天体、当前飞船、安全区/检查站/商店/敌人和**全部路线预置节点**；安全区/检查站/商店/敌人刷新用 `_clear_body_point()` 的 18 圈 × 24 方向环形搜索，安全区按完整 R280、敌人按外壳、天体按表面 + `BODY_CONTENT_MARGIN=160` 留白。别再把 `_clear_body_point` 的 clearance 传成 90/120。
+- **升级只在安全区/检查站结算**：`on_matter_collected` 打满经验只累加 `pending_levels` 并提示“待升级 ×N”，**不要**在游玩中调用 `begin_levelup`；`_enter_safe` / `_enter_checkpoint` 里才把攒下的次数逐张弹出。停靠期间继续吸物质攒出的新等级也应立刻弹面板。
 - **升级池只出有效卡**：`Defs.roll_upgrades` 里权重 ≤0 的卡一律不进卡池（`slot` 满格、`eco_cruise` 叠到 5 折、`mod_card` 全部改装满层、`skill_awaken` 没有可觉醒技能时都为 0）。`slot` 的条件是 `item_slots < ITEM_SLOTS_MAX`（不是 `inventory.size() < item_slots`，那样背包一满就永远刷不出扩建），背包满时权重 11、未满 6。`skill_new` 不再因为技能槽满而被剔除——它改为带 `replace=true` 进池，由 `State.REPLACE_SKILL` 处理替换。
 - **撞击伤害按速度**：`_resolve_collisions` 用 `ship.bounce_from()` 返回的法线冲击速度，经 `collision_damage()` 把 40~380 px/s 映射到 **0.5~5**；撞敌人 ×1.5，撞敌人与撞天体的最终值都封顶 **5**。擦边（法线速度 <40）不掉血。别退回固定 3~7 的 remap。
-- **自杀无人机（1.2.0）**：`drone.gd` 独立于 `enemies` 数组；460 px/s / 0.22 rad/s（转弯半径约 2090），撞玩家/敌人各 5 伤害并**当场解体**。大转弯半径下玩家靠机动甩开：锁定最多 5s，近身进入 240px 后开始远离立即 `_lose_lock`，`locked=false` 永久生效、不再追踪，残骸直线飞 8s 后消失。`_update_spawns` 每 8s 成对刷新，**玩家视野内有安全区/商店时暂停**，锁定上限 6；`Drone._zone_ward` 用 320px 驱离圈推离、进入区域本体即解体；`_cast_pulse` 范围内直接解体。不要把它并进 `enemies`，否则会破坏主敌人的发现/血条/计数。
+- **自杀无人机（1.2.0）**：`drone.gd` 独立于 `enemies` 数组；460 px/s / 0.22 rad/s（转弯半径约 2090），撞玩家/敌人各 5 伤害并**当场解体**。大转弯半径下玩家靠机动甩开：锁定最多 5s，近身进入 240px 后开始远离立即 `_lose_lock`，`locked=false` 永久生效、不再追踪，残骸直线飞 8s 后消失。`_update_spawns` 每 8s 成对刷新，**玩家视野内有安全区/检查站/商店时暂停**，锁定上限 6；`Drone._zone_ward` 用 320px 驱离圈推离、进入区域本体即解体；`_cast_pulse` 范围内直接解体。不要把它并进 `enemies`，否则会破坏主敌人的发现/血条/计数。
 - **五种主敌人随深度轮换（1.3.0）**：`Run.enemy_kind_for_depth` 用 `(depth-1) % 5` 取 `["turret","nest","aegis","singularity","twin"]`；`Run._make_attacker` 统一填属性。**偏导母舰**（R360/HP70/0.35 rad/s）：`Enemy.facing` 追玩家，`apply_hit` 用命中点角度把正面 ±60° 的伤害压到 20%（25→5）且不触发过热，舰尾 ±60° 吃 1.5 倍暴击（37.5）并进入 4 秒长过热；**不要把它改成按距离或按导弹朝向判定**。**引力阱舰**（R320/HP60）：`_rig_fields` 每 7 秒斥力 / 3.5 秒虹吸切换，斥力只推偏速度 <260 的导弹（高速弹凿穿），虹吸同时拉玩家（加速度 260）、导弹与陨石，虹吸结束时 `burst_left` 补齐一次齐射。**双子中继站**（R210×2）：`Run.spawn_enemy` 成对生成并互相 `twin` 链接，leader 用 `_move_pair` 围绕 `pair_center` 以 0.42 rad/s 公转、间距 1500（1.4.0 由 750 翻倍）；受击设 `heal_delay=3`，若另一座未过热则 `heal_left` 回血；一座倒下后另一座失联暴走（`twin=null`、提速、`elite=true`），**两座都倒下才 `depth += 1` 并刷新修整区**，`kills` 也只记一次。
 - **新敌方弹药（1.3.0）**：`Run.roll_enemy_ammo` 决定弹种——深度 <3 只出普通弹，深层导弹巢 35% 子母分裂弹，其余按 `min(0.5, 0.10×(depth-2))` 出二段加速弹。二段加速弹前 1.8 秒 110 px/s / 0.9 rad/s，之后 340 px/s / 0.12 rad/s；子母分裂弹在锁定倒计时结束时 `_split()` 成 3 枚 `frag`（无锁、12 伤、7 秒寿命），不要改成“脱锁平飞”。伤害走 `Missile.dmg`，不要再回退到全局 `MISSILE_DMG_ENEMY`；水雷 `mine` 无锁、90~120 px/s、可被脉冲反推。
 - **精英词缀（1.3.0）**：深层血量斜率是 **+14%/层**（`EG.DEPTH_HP_GROWTH`），精英在 `depth >= 6` 且 `(depth-6) % 4 == 0` 出现，×1.45 血 + 齐射 +1，并带一个词缀：`point_defense`（两颗护卫球，每颗每 1.2 秒挡一发，速度 ≥280 的导弹凿穿）、`phase_blink`（过热结束时瞬移到玩家侧翼 900px，双子不抽此词缀）、`volatile`（血量 ×0.7，每次过热向四周抛 6 枚水雷）。别再改回“每 5 层单纯 ×1.6 血”。
@@ -126,7 +127,7 @@ escape-gravity-release/
 - **升级池（1.3.0）**：`fuel_25` 已删除，换成 `eco_cruise`（油耗 ×0.88，叠到 0.5 为止，`ship.fuel_cost_mult` 同步）；燃料上限卡 +40/+80；`slot` 权重背包满 11 / 未满 6；满油时不再出燃料卡这条语义由“删除燃料卡”取代。**别再往池子里加回 `fuel_25`**。
 - **商店三货架（1.3.0）**：`_roll_shop` 固定 3 行——补给位 1~2 代币（护盾补片/备用能源/现场满额维修）、战术道具位 3~4（干扰弹/诱饵弹/紧急充能/引力水雷/加力灌注）、黑市 5~7（必出改装或觉醒）。offer 字典用 `kind`（item/service/mod/awaken）+ `title/desc/rarity/icon/shelf`，`ui._make_shop_row` 只读这些字段。背包满时购买**不再拒买**，直接进入 `State.DESTROY` 丢弃替换，替换后回到商店面板（`destroy_and_take` 里判断 `shop_inside`）。
 
-- **平衡**：初始燃料 **270**（1.4.0 由 500 收紧后定为 270）；每级经验 **100**（1.4.0 由 20 ×5）；推进 4/s、加力 **4.8/s（1.2×）**（均按实际 Δv），3× 推力，引擎极速 150 / 加力 212，初始槽 **6.6s**；护盾 20。
+- **平衡**：初始燃料 **270**、蓝条 **100**（2.5/s 回充）（1.4.0 由 500 收紧后定为 270）；每级经验 **100**（1.4.0 由 20 ×5）；推进 4/s、加力 **4.8/s（1.2×）**（均按实际 Δv），3× 推力，引擎极速 150 / 加力 212，初始槽 **6.6s**；护盾 20。
 - **状态机**：`PLAYING / LEVELUP / SHOP / DESTROY / DEAD / REPLACE_SKILL / AWAKEN_CHOICE`；暂停由 `main.gd` 控制，`run.paused` 冻结模拟。`REPLACE_SKILL` 是技能槽满时选新技能的双槽对比面板，`choose_skill_replace` / `cancel_skill_replace` 负责收尾；`AWAKEN_CHOICE` 是双分支技能（脉冲）的觉醒二选一，`choose_awaken` / `cancel_awaken_choice` 负责收尾，取消同样退还这次升级。
 - **存档**：`user://escape_gravity.cfg` 只保存设置与历史记录；没有中途存档 / 云存档 / meta 解锁。
 
@@ -172,8 +173,8 @@ python3 tools/make_dist.py --platforms windows,linux
 
 改动运行逻辑后，至少完成：
 
-1. `RESULT: 259 checks, 0 failed`；导出包内再跑一次 `./build/linux/EscapeGravity.x86_64 --headless -- --selftest`。
-2. 用导出包重新生成截图；桌面 13 张（含 `13_aegis` / `14_twin`）+ 移动端 20:9 一张，检查标题居中、触屏按钮不重叠。
+1. `RESULT: 281 checks, 0 failed`；导出包内再跑一次 `./build/linux/EscapeGravity.x86_64 --headless -- --selftest`。
+2. 用导出包重新生成截图；桌面 14 张（含 `13_aegis` / `14_twin` / `15_checkpoint`）+ 移动端 20:9 一张，检查标题居中、触屏按钮不重叠。
 3. 无运行时绘制审计（应只有 `RenderingServer.frame_post_draw` 一条命中）：
    ```bash
    grep -rn "_draw\|draw_\(line\|circle\|arc\|polygon\|polyline\|string\|colored_polygon\)\|ColorRect\|Polygon2D\|Line2D" src/

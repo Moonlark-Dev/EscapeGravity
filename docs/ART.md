@@ -27,7 +27,7 @@ grep -rn "_draw\|draw_\(line\|circle\|arc\|polygon\|polyline\|string\|colored_po
 ```
 assets/
 ├── world/   56 张世界贴图
-├── ui/      65 张 UI 贴图
+├── ui/      67 张 UI 贴图
 ├── audio/   23 个 WAV（2 BGM + 21 SFX）
 └── fonts/ui.ttc   文泉驿正黑（16.8 MB）
 ```
@@ -100,7 +100,7 @@ assets/
 
 - 九宫格：`panel_9p`、`panel_alt_9p`、`card_9p`、`button_9p`、`button_hover_9p`、`button_pressed_9p`、`button_disabled_9p`（`patch_margin = 24px`）；`bar_bg_9p` 为 8px。
   替换时保持四角装饰在 24px 内、中间区域可任意拉伸。
-- 条形：`bar_fill_shield/exp/fuel/boost/hp.png` 用 `TextureProgressBar` 左→右填充。
+- 条形：`bar_fill_shield/exp/fuel/energy/boost/hp.png` 用 `TextureProgressBar` 左→右填充。
 - 雷达：`radar_plate`（底盘）、`radar_sweep`（旋转扫描）、`radar_player/zone/shop/enemy/threat`（标记）。
 - 威胁弧：`threat_arc.png` 是 **90° 弧带**，圆心在画布中心，半径 198~255（512 画布）；引擎按威胁方向旋转 `angle + 90°`，按距离缩放 0.55~0.9。
 - 触屏：`joystick_base/knob`、`btn_boost`/`btn_boost_down`、`btn_skill`、`btn_item`。
