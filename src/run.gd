@@ -191,6 +191,7 @@ func _spawn_final_boss() -> void:
 	var e := _make_attacker("boss", false)
 	e.position = _next_enemy_position(e)
 	e.fire_timer = 2.4
+	e.hunting = true
 	world.add_child(e)
 	enemies.append(e)
 	current_enemy = e
@@ -468,7 +469,9 @@ func gravity_ship_at(pos: Vector2) -> Vector2:
 	# 安全区/检查站是驻留口袋：整个影响圈（而不只是圈内）都平衡局部天体引力，
 	# 否则靠近恒星的进站路线会被恒星引力甩出去。导弹没有这套保护。
 	for z in rest_zones():
-		var influence: float = z.clearance_radius() + EG.ZONE_INFLUENCE_EXTRA
+		# 引力归零圈仍然比捕获圈大（capture 已收窄到 +180）：削弱的是“被吸
+		# 进去”，不是“进站路线上被恒星甩出去”。
+		var influence: float = z.clearance_radius() + EG.ZONE_GRAVITY_SHELTER_EXTRA
 		if z.position.distance_to(pos) < influence:
 			return Vector2.ZERO
 	return galaxy.gravity_at(pos, true)
@@ -545,20 +548,27 @@ func spawn_enemy() -> void:
 	enemies.append(e)
 	current_enemy = e
 	e.fire_timer = 1.5
+	# 1.7.1：刷新出来的攻击者立刻进入逼近状态。旧实现要等玩家自己走进
+	# ENEMY_AGGRO_RANGE（2100px）才移动，玩家从它身边飞过去之后它就一直
+	# 站在原处当背景，这一局再也打不完。
+	e.hunting = true
 	if kind == "twin":
-		# 双子中继站：成对刷新、共享公转中心，间距 750px。
+		# 双子中继站：成对刷新、共享公转中心，间距 1500px。公转轴与“玩家→
+		# 中心”垂直，两座分列玩家前方两侧：路线点只保证 leader 离玩家够远，
+		# 用固定随机角会把另一座甩到玩家脸上（最坏只差 GAP/2 - 0）。
 		var partner := _make_attacker(kind, elite)
 		partner.route_index = e.route_index
 		e.twin = partner
 		partner.twin = e
 		e.twin_leader = true
-		e.pair_angle = rng.randf() * TAU
+		e.pair_angle = _twin_pair_angle(e.position)
 		e.pair_center = e.position - Vector2.RIGHT.rotated(e.pair_angle) * (EG.PYLON_GAP * 0.5)
 		e.position = e.pair_center + Vector2.RIGHT.rotated(e.pair_angle) * (EG.PYLON_GAP * 0.5)
 		partner.pair_center = e.pair_center
 		partner.pair_angle = e.pair_angle
-		partner.position = galaxy.push_out_of_bodies(
-			e.pair_center - Vector2.RIGHT.rotated(e.pair_angle) * (EG.PYLON_GAP * 0.5), partner.radius)
+		partner.position = _clear_spawn_point(
+			e.pair_center - Vector2.RIGHT.rotated(e.pair_angle) * (EG.PYLON_GAP * 0.5), partner)
+		partner.hunting = true
 		partner.fire_timer = 2.2
 		world.add_child(partner)
 		enemies.append(partner)
@@ -674,18 +684,57 @@ func _next_enemy_position(e: Enemy) -> Vector2:
 		galaxy.apply_route_bodies()
 	var clear: float = e.radius + EG.BODY_CONTENT_MARGIN
 	var p := _clear_body_point(cursor, clear)
-	if not _enemy_spawn_blocked(p, e):
+	if _enemy_spawn_ok(p, e):
 		return p
-	# The route point is normally clear; if a streamed star system landed on
-	# it, ring the point instead of abandoning the planned order.
-	for ring in range(1, EG.PLACE_SEARCH_RINGS + 1):
-		var d: float = clear + EG.PLACE_SEARCH_STEP * float(ring)
+	# 路线点是按“玩家沿路线前进”预生成的。玩家一旦偏离路线、或者从上一个
+	# 节点直接飞过去，下一段路线点就可能落在玩家脸上（旧实现会照点生成，
+	# 敌舰外壳与飞船重叠）。这里沿“玩家→路线点”的方位重新找位：先保证离
+	# 玩家至少 ENEMY_SPAWN_PLAYER_MIN，再避开天体/修整区。
+	return _relocate_spawn(p, e)
+
+## 合法生成点：离玩家够远、不在屏幕内、不压天体、不贴修整区、不挤其他敌人。
+func _enemy_spawn_ok(p: Vector2, e: Enemy) -> bool:
+	if p.distance_to(ship.position) < EG.ENEMY_SPAWN_PLAYER_MIN - 1.0:
+		return false
+	if is_on_screen(p, 140.0):
+		return false
+	return not _enemy_spawn_blocked(p, e)
+
+## 以“玩家 → 计划点”的方位为基准，成环搜索一个合法生成点。搜索半径从
+## max(ENEMY_SPAWN_PLAYER_MIN, 计划距离) 开始向外扩，所以绝不会把人撞到
+## 玩家脸上；每一个候选点都先推出天体、再复核。
+func _relocate_spawn(planned: Vector2, e: Enemy) -> Vector2:
+	var clear: float = e.radius + EG.BODY_CONTENT_MARGIN
+	var base: Vector2 = planned - ship.position
+	if base.length() < 1.0:
+		base = route.forward if route != null else Vector2.RIGHT
+	base = base.normalized()
+	var min_d: float = maxf(EG.ENEMY_SPAWN_PLAYER_MIN, planned.distance_to(ship.position))
+	for ring in range(0, EG.PLACE_SEARCH_RINGS + 1):
+		var d: float = min_d + EG.ENEMY_SPAWN_SEARCH_STEP * float(ring)
+		var phase: float = float(ring) * 0.37
 		for i in range(24):
-			var q: Vector2 = cursor + Vector2.RIGHT.rotated(TAU * float(i) / 24.0) * d
+			var q: Vector2 = ship.position + base.rotated(phase + TAU * float(i) / 24.0) * d
 			q = _clear_body_point(q, clear)
-			if not _enemy_spawn_blocked(q, e):
+			if _enemy_spawn_ok(q, e):
 				return q
-	return p
+	# 兜底：宁可贴着天体，也要让攻击者出现在玩家之外，而不是脸上。
+	return ship.position + base * min_d
+
+## 双子中继站的公转轴：与“玩家 → leader”垂直，两座都留在玩家前方两侧。
+func _twin_pair_angle(p: Vector2) -> float:
+	var to_pair: Vector2 = p - ship.position
+	if to_pair.length() < 1.0:
+		to_pair = route.forward if route != null else Vector2.RIGHT
+	var side: float = 1.0 if rng.randf() < 0.5 else -1.0
+	return (to_pair.normalized().orthogonal() * side).angle()
+
+## 双子搭档的落点：先推出天体，再复核离玩家距离/修整区间距，必要时找位。
+func _clear_spawn_point(p: Vector2, e: Enemy) -> Vector2:
+	var q: Vector2 = _clear_body_point(p, e.radius + EG.BODY_CONTENT_MARGIN)
+	if _enemy_spawn_ok(q, e):
+		return q
+	return _relocate_spawn(q, e)
 
 ## Nudges a planned point out of a celestial body without changing its leg.
 ## `clearance` is the extra space required beyond the body surface (sprite
@@ -762,6 +811,12 @@ func _enemy_spawn_blocked(p: Vector2, e: Enemy) -> bool:
 		return true
 	if shop_zone != null and shop_zone.active and p.distance_to(shop_zone.position) < shop_zone.radius + e.radius + EG.ZONE_ENEMY_CLEAR:
 		return true
+	for other in enemies:
+		if other == e or other == null or not is_instance_valid(other) or other.dead:
+			continue
+		var need: float = other.radius + e.radius + 600.0
+		if p.distance_to(other.position) < need:
+			return true
 	return false
 
 func _update_spawns(delta: float) -> void:
@@ -1435,7 +1490,7 @@ func _resolve_collisions() -> void:
 			# 飞船才能用船体伤敌，基础规则仍是“没有直接攻击”。
 			if has_mod("ram_plating") and ram_cd <= 0.0 and impact2 >= EG.MOD_RAM_IMPACT_MIN:
 				var ram := ram_damage(impact2)
-				damage_enemy(e, ram, ship.position, false, true)
+				damage_enemy(e, ram, ship.position, false, true, "冲撞装甲")
 				ram_cd = EG.MOD_RAM_CD
 				var stacks := float(mod_stacks("ram_plating"))
 				ship.heal(EG.MOD_RAM_HEAL + EG.MOD_RAM_HEAL_STACK * (stacks - 1.0))
@@ -1470,7 +1525,7 @@ func _resolve_collisions() -> void:
 				continue
 			if d.position.distance_to(e.position) < d.radius + e.radius:
 				var drone_dmg: float = EG.MOD_TROJAN_DMG if d.hacked else EG.DRONE_DMG
-				damage_enemy(e, drone_dmg, d.position, false)
+				damage_enemy(e, drone_dmg, d.position, false, false, "无人机")
 				remove_drone(d, true)
 				break
 
@@ -1487,7 +1542,7 @@ func _resolve_collisions() -> void:
 			if met.position.distance_to(e.position) < e.radius + met.radius:
 				var dmg3 := meteor_knock_damage() if met.knocked else EG.METEOR_DAMAGE
 				remove_meteor(met, true)
-				damage_enemy(e, dmg3, met.position, false)
+				damage_enemy(e, dmg3, met.position, false, false, "陨石")
 				break
 
 	# Missiles / frags / mines.
@@ -1524,7 +1579,8 @@ func _resolve_collisions() -> void:
 					var from_pos: Vector2 = e.position
 					var from_radius: float = e.radius
 					m.ricochet_used = true
-					damage_enemy(e, dealt, m.position, true)
+					damage_enemy(e, dealt, m.position, true, false,
+						"黑入弹" if hacked_hit else "定向弹")
 					if hacked_hit:
 						on_hacked_hit(m)
 					elif directed_hit:
@@ -1533,7 +1589,8 @@ func _resolve_collisions() -> void:
 					hit = true
 					break
 				remove_missile(m, false)
-				damage_enemy(e, dealt, m.position, true)
+				damage_enemy(e, dealt, m.position, true, false,
+					"黑入弹" if hacked_hit else ("定向弹" if directed_hit else "导弹"))
 				if hacked_hit:
 					on_hacked_hit(m)
 				elif directed_hit:
@@ -1585,9 +1642,13 @@ func hit_ship_by_meteor(met: Meteor) -> void:
 		hurt_ship(EG.METEOR_DAMAGE, "陨石")
 	shake = maxf(shake, 0.25)
 
-func damage_enemy(e: Enemy, amount: float, pos: Vector2, big_fx: bool, ignore_shield: bool = false) -> void:
+func damage_enemy(e: Enemy, amount: float, pos: Vector2, big_fx: bool, ignore_shield: bool = false,
+		cause: String = "") -> void:
 	if e.dead:
 		return
+	# 记下伤害来源：击毁提示要说清“被谁打死的”，否则视野外的击杀毫无解释。
+	var cause_txt: String = cause if cause != "" else "导弹"
+	e.last_damage_cause = cause_txt
 	var res: Dictionary = e.apply_hit(amount, pos, ignore_shield)
 	var dealt: float = float(res.get("damage", amount))
 	# 逃课流「刮削弹头」：每次命中额外真伤，无视偏导母舰正面减伤——逃课流
@@ -1609,7 +1670,11 @@ func damage_enemy(e: Enemy, amount: float, pos: Vector2, big_fx: bool, ignore_sh
 		Fx.sparks(fx_layer, pos, Color(0.5, 0.9, 1.0, 0.9), 10, 130.0)
 	shake = maxf(shake, 0.45)
 	if hud != null:
-		hud.flash(Color(1.0, 0.75, 0.4, 0.22), 0.12)
+		# 视野内的命中已经有世界空间的伤害数字；视野外的命中必须补一个
+		# 屏幕边缘的方向/伤害标记，否则玩家只会看到“某个敌人莫名其妙死了”。
+		if e.in_view:
+			hud.flash(Color(1.0, 0.75, 0.4, 0.22), 0.12)
+		hud.damage_event(pos, roundi(dealt), cause_txt)
 	Audio.play("sfx_missile_hit", -3.0)
 	if bool(res.get("overheated", false)) and e.hp > 0.0:
 		# 超载殉爆：每次过热的瞬间向四周抛射水雷弹。
@@ -1624,6 +1689,8 @@ func kill_enemy(e: Enemy) -> void:
 	if e.dead:
 		return
 	var pos := e.position
+	var was_visible: bool = e.in_view
+	var killer: String = e.last_damage_cause if e.last_damage_cause != "" else "导弹"
 	var partner: Enemy = e.twin
 	e.remove()
 	enemies.erase(e)
@@ -1677,6 +1744,9 @@ func kill_enemy(e: Enemy) -> void:
 	safe_timer = EG.DEPTH_SAFE_TIME
 	next_enemy_timer = EG.DEPTH_SAFE_TIME
 	if hud != null:
+		# 视野外被击毁时先把“是谁打死的”讲清楚，再播报修整区。
+		var how: String = "命中" if was_visible else "视野外命中"
+		hud.toast("击毁 %s · %s · %s" % [e.display_name(), how, killer], EG.C_AMBER, 2.2)
 		hud.toast("威胁解除 · 修整区已刷新 · 安全时间 %d 秒" % int(EG.DEPTH_SAFE_TIME), EG.C_MINT, 2.4)
 		hud.set_safe_countdown(EG.DEPTH_SAFE_TIME)
 	Audio.play("sfx_upgrade", -6.0)
@@ -2856,16 +2926,24 @@ func assist_accel(s: PlayerShip, delta: float = 0.0) -> Vector2:
 	for z in zones_now:
 		var to_center: Vector2 = z.position - s.position
 		var dist: float = to_center.length()
+		var near: float = z.clearance_radius() + EG.ZONE_CAPTURE_NEAR_EXTRA
 		if dist > 1.0 and dist < z.clearance_radius() + EG.ZONE_INFLUENCE_EXTRA:
 			var leaving := false
 			if input.length() > 0.1:
 				leaving = input.normalized().dot(to_center.normalized()) < -0.35
-			if not leaving:
+			# 1.7.1：捕获井只在玩家“想进”时生效。高速横穿且航向不是朝圈内
+			# （只是想从旁边路过）时完全不施加捕获力，旧实现会把 650 px/s 的
+			# 掠过也硬拽进圈里。明确朝圈飞、低速漂移、或已经贴近圈边时才吸。
+			var inward: Vector2 = to_center / dist
+			var toward_vel: float = s.vel.normalized().dot(inward) if s.vel.length() > 1.0 else 1.0
+			var pushing_in: bool = input.length() > 0.1 and input.normalized().dot(inward) >= -0.35
+			var wants: bool = dist <= near or pushing_in \
+				or s.vel.length() < EG.ZONE_CAPTURE_MAX_FLYBY or toward_vel > 0.35
+			if not leaving and wants:
 				# 捕获井：把速度朝“指向圆心的目标速度”拉，而不是只加一个
-				# 很小的向心加速度。目标速度随距离收缩，增益和加速度上限
-				# 足够压掉切向速度，高速掠过也会被带回圈内。
+				# 很小的向心加速度。目标速度随距离收缩，进圈后由停靠反推收尾。
 				var desired_speed: float = minf(EG.ZONE_CAPTURE_SPEED, dist * 2.0)
-				var desired: Vector2 = to_center / dist * desired_speed
+				var desired: Vector2 = inward * desired_speed
 				var steer: Vector2 = (desired - s.vel) * EG.ZONE_CAPTURE_GAIN
 				acc += steer.limit_length(EG.ZONE_CAPTURE_ACCEL)
 				assist_active = true
@@ -2900,6 +2978,13 @@ func _exit_tree() -> void:
 
 func _cleanup() -> void:
 	var limit := 4200.0
+	# 寿命到期 / 停滞销毁的导弹以前只置 dead：不再参与碰撞，却仍留在场景里
+	# ——那就是“停在场景中的导弹”。这里每帧把 dead 的弹头清出数组并释放。
+	for m in missiles.duplicate():
+		if m != null and is_instance_valid(m) and m.dead:
+			missiles.erase(m)
+			if not m.is_queued_for_deletion():
+				m.queue_free()
 	for met in meteors.duplicate():
 		if not met.dead and met.position.distance_to(ship.position) > limit + 1800.0:
 			remove_meteor(met, false)

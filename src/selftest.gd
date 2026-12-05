@@ -31,6 +31,8 @@ func run_tests() -> void:
 	_test_drones()
 	_test_fuel_and_death()
 	_test_spawning()
+	_test_spawn_and_chase()
+	_test_missile_drift()
 	_test_enemy_discovery()
 	_test_streaming()
 	_test_route()
@@ -114,6 +116,13 @@ func _clear_arena(r: Run) -> void:
 	if r.shop_zone != null:
 		r.shop_zone.remove()
 		r.shop_zone = null
+
+## 清空天体：与镜头/天体无关的机制测试需要一片空场（星球放大后，初始
+## 三星与路线天体很容易覆盖到测试用的坐标上）。
+func _clear_bodies(r: Run) -> void:
+	for b in r.galaxy.bodies.duplicate():
+		b.remove()
+	r.galaxy.bodies.clear()
 
 ## 把路线安全区游标推到最近一个“确实会出现安全区”的段，避免随机间隔让
 ## 依赖安全区的测试偶发失败。
@@ -364,6 +373,7 @@ func _test_momentum_and_assist() -> void:
 func _test_missiles() -> void:
 	var r := _new_run(103)
 	_clear_arena(r)
+	_clear_bodies(r)
 	r.ship.position = Vector2.ZERO
 	var e := _make_enemy(r, Vector2(0, -1600))
 	var m := r.spawn_enemy_missile(e, Vector2(0, -3000), 0.0)
@@ -479,8 +489,9 @@ func _test_missiles() -> void:
 	_check("脱锁后导弹可以撞回发射者", absf(e_src.hp - (hp_src - 25.0)) < 0.01,
 		"hp=%.1f" % e_src.hp)
 
-	# 锁定期导弹把敌人外壳当实体：玩家绕到敌人另一侧时，导弹要贴壳绕飞，
-	# 不能从敌人正中间直接穿过去。
+	# 1.7.1：外壳挡在“导弹 → 玩家”的连线上时不再绕飞，而是真的撞上去——
+	# 这正是玩家诱导导弹打敌人外壳的核心伤害来源。只有外壳在侧边、本来
+	# 只是擦过时才绕开（避免弹体从敌人贴图里穿过去）。
 	for en in r.enemies.duplicate():
 		en.remove()
 	r.enemies.clear()
@@ -494,23 +505,19 @@ func _test_missiles() -> void:
 	var m_obs := r.spawn_enemy_missile(e_obs, Vector2(0, -2100), PI * 0.5)
 	m_obs.source = null
 	m_obs.seen = false
-	# 1.6.0 起指向丢失会脱锁，脱锁后允许直接撞进外壳（这正是诱导伤害的
-	# 一部分）；这里只验证“仍锁定时”弹体不会穿进外壳，并记录绕飞轨迹。
-	var min_clear := 1.0e9
-	var detour := 0.0
-	var locked_time := 0.0
-	for i in range(int(9.0 * 60.0)):
-		var was_locked: bool = m_obs.is_locked()
+	var reached := false
+	for i in range(int(8.0 * 60.0)):
 		m_obs.step(dt)
 		if m_obs.dead:
 			break
-		if was_locked:
-			locked_time += dt
-			min_clear = minf(min_clear, m_obs.position.distance_to(e_obs.position) - e_obs.radius)
-		detour = maxf(detour, absf(m_obs.position.x))
-	_check("锁定期导弹不会穿进敌人外壳", locked_time > 2.0 and min_clear >= EG.MISSILE_RADIUS - 1.0,
-		"locked=%.1fs min_clear=%.1f" % [locked_time, min_clear])
-	_check("锁定期导弹贴着外壳绕飞（横向绕行）", detour > 120.0, "detour=%.0f" % detour)
+		if m_obs.position.distance_to(e_obs.position) < e_obs.radius + EG.MISSILE_RADIUS + 0.1:
+			reached = true
+			break
+	_check("外壳挡在导弹与玩家之间时导弹会撞进外壳", reached,
+		"d=%.0f" % m_obs.position.distance_to(e_obs.position))
+	r._resolve_collisions()
+	_check("诱导到外壳上的导弹造成 25 伤害", absf(e_obs.hp - (e_obs.max_hp - 25.0)) < 0.01,
+		"hp=%.1f" % e_obs.hp)
 	_kill(r)
 
 ## 键位提示必须跟着最近一次操作的设备切换：用手柄时只给手柄键位。
@@ -760,22 +767,39 @@ func _test_zones() -> void:
 		"v=%.1f d=%.0f hidden=%s" % [rz.ship.vel.length(), rz.ship.position.distance_to(z2.position), str(rz.player_hidden)])
 	_kill(rz)
 
-	# 高速切向掠过：旧实现只给 46 px/s² 的向心力，飞船会从圈边滑过去甚至
-	# 被甩飞。捕获井必须把它弯回圈内。
+	# 1.7.1：玩家反馈“没想进安全区也会被吸进去”。高速横穿、航向与安全区相切
+	# （既没有飞进去的输入，也没有朝圈内的速度分量）时必须能直接穿过去。
 	var rt := _new_run(127)
 	_clear_arena(rt)
 	var z3 := rt.make_zone("safe", Vector2(900, 0))
 	rt.safe_zone = z3
-	rt.ship.position = Vector2(250, 0)
+	rt.ship.position = Vector2(500, 0)
 	rt.ship.vel = Vector2(0, 650)
 	rt.ship.fuel = rt.ship.fuel_max
 	rt.auto_input = Vector2.ZERO
 	rt.auto_boost = false
 	_step(rt, 3.0)
-	_check("高速切向掠过安全区会被吸进圈内",
-		rt.player_hidden and rt.ship.position.distance_to(z3.position) < EG.ZONE_RADIUS,
-		"d=%.0f v=%.1f hidden=%s" % [rt.ship.position.distance_to(z3.position), rt.ship.vel.length(), str(rt.player_hidden)])
+	var fly_dist: float = rt.ship.position.distance_to(z3.position)
+	_check("高速切向掠过安全区不会被强行吸进圈内",
+		not rt.player_hidden and fly_dist > EG.ZONE_RADIUS,
+		"d=%.0f v=%.1f hidden=%s" % [fly_dist, rt.ship.vel.length(), str(rt.player_hidden)])
 	_kill(rt)
+
+	# 但玩家真想进站（低速朝圈心漂）时，捕获井仍然负责把人送到圈内。
+	var rw := _new_run(129)
+	_clear_arena(rw)
+	var z5 := rw.make_zone("safe", Vector2(900, 0))
+	rw.safe_zone = z5
+	rw.ship.position = Vector2(500, 0)
+	rw.ship.vel = Vector2(140, 0)
+	rw.ship.fuel = rw.ship.fuel_max
+	rw.auto_input = Vector2.ZERO
+	rw.auto_boost = false
+	_step(rw, 4.0)
+	_check("朝安全区低速漂移仍会被捕获井送进圈内",
+		rw.player_hidden and rw.ship.position.distance_to(z5.position) < EG.ZONE_RADIUS,
+		"d=%.0f hidden=%s" % [rw.ship.position.distance_to(z5.position), str(rw.player_hidden)])
+	_kill(rw)
 
 	# 补满燃料停稳后离开：停靠反推必须收手，不能沿 -vel 继续按住飞船。
 	# 旧实现斜着出圈会被压在 ~57 px/s，十几秒里烧掉几十点燃料。
@@ -2918,3 +2942,125 @@ func _bot_long_fight(r: Run, spec: Dictionary, sdt: float, limit: float = 35.0) 
 			damage += last_shield - now
 		last_shield = now
 	return {"time": t, "damage": damage, "kills": r.kills - kills_before}
+
+## 1.7.1 敌人刷新与追击：路线点是按“玩家沿路线前进”预生成的，玩家飞过头
+## 之后下一段节点可能就落在脸上；刷新出来的攻击者还必须真的会追上来。
+func _test_spawn_and_chase() -> void:
+	var r := _new_run(131)
+	_clear_arena(r)
+	r.ship.position = Vector2.ZERO
+	# 把下一段路线点强行挪到玩家身边（模拟“玩家飞过头/偏航”）。
+	if r.route.encounters.size() > 0:
+		r.route.encounters[0]["enemy"] = Vector2(120, 0)
+	r.spawn_enemy()
+	var e: Enemy = r.current_enemy
+	var d: float = e.position.distance_to(r.ship.position) if e != null else -1.0
+	_check("敌不会在玩家脸上生成（离玩家 ≥ 1900）", e != null and d >= EG.ENEMY_SPAWN_PLAYER_MIN - 1.0,
+		"d=%.0f" % d)
+	_check("生成点不在屏幕内", e != null and not r.is_on_screen(e.position, 120.0))
+	_check("刷新出来的敌人立刻开始逼近", e != null and e.hunting)
+	_kill(r)
+
+	# 双子中继站：leader 被推到玩家外面，另一座也不能甩到脸上。
+	var rt := _new_run(132)
+	_clear_arena(rt)
+	rt.ship.position = Vector2.ZERO
+	rt.depth = 5
+	if rt.route.encounters.size() > 0:
+		rt.route.encounters[0]["enemy"] = Vector2(80, 0)
+	rt.spawn_enemy()
+	var pylons: Array = rt.enemies.duplicate()
+	var both_far := pylons.size() == 2
+	for p in pylons:
+		if p.position.distance_to(rt.ship.position) < EG.ENEMY_SPAWN_PLAYER_MIN - 1.0:
+			both_far = false
+	_check("双子中继站两座都离玩家足够远", both_far,
+		"n=%d d0=%.0f" % [pylons.size(),
+			pylons[0].position.distance_to(rt.ship.position) if pylons.size() > 0 else -1.0])
+	_kill(rt)
+
+	# 玩家飞过去之后：远处的敌人用 1.5× 蹲守速度追赶，而不是 18 px/s 蹭。
+	var rc := _new_run(133)
+	_clear_arena(rc)
+	_clear_bodies(rc)
+	rc.ship.position = Vector2.ZERO
+	rc.ship.vel = Vector2.ZERO
+	var ec := _make_enemy(rc, Vector2(0, -3200))
+	ec.discovered = true
+	ec.hunting = true
+	ec.in_view = false
+	var before: float = ec.position.distance_to(rc.ship.position)
+	for i in range(60):
+		ec.step(dt)
+	var after: float = ec.position.distance_to(rc.ship.position)
+	_check("被玩家跑过后敌人以追击速度逼近",
+		before - after > 250.0, "moved=%.0f" % (before - after))
+	_check("追击速度 = 蹲守 × 1.5（不是 18 px/s）",
+		absf(ec.travel_speed(after) - EG.TURRET_SPEED_OUT * EG.ENEMY_CHASE_MULT) < 1.0,
+		"spd=%.0f" % ec.travel_speed(after))
+	_kill(rc)
+
+## 1.7.1 导弹三件事：脱锁后被敌人吸引、停住的弹销毁、寿命到期的弹不会
+## 僵在场景里。
+func _test_missile_drift() -> void:
+	var r := _new_run(134)
+	_clear_arena(r)
+	_clear_bodies(r)
+	r.ship.position = Vector2.ZERO
+	var e := _make_enemy(r, Vector2(0, -900))
+	# 脱锁弹从玩家另一侧飞出：敌人的吸引力应该把它的航向掰向敌人。
+	var m := r.spawn_enemy_missile(e, Vector2(-200, -1500), 0.0)
+	m.source = null
+	m.unlock()
+	var a0: float = m.vel.angle()
+	for i in range(30):
+		m.step(dt)
+	var turned: float = absf(wrapf(m.vel.angle() - a0, -PI, PI))
+	_check("脱锁导弹会被敌人吸引而改向", turned > 0.08, "turn=%.2f" % turned)
+	m.remove()
+	r.missiles.erase(m)
+
+	# 停滞销毁：速度接近 0 的弹头 1 秒后消失，不能停在场景里当路障。
+	var m2 := r.spawn_enemy_missile(e, Vector2(0, -600), 0.0)
+	m2.source = null
+	m2.unlock()
+	m2.vel = Vector2.ZERO
+	var gone := false
+	for i in range(90):
+		m2.step(dt)
+		if m2.dead:
+			gone = true
+			break
+	_check("停在场景里的导弹会被销毁", gone)
+
+	# 寿命到期也必须真的从数组里清掉（旧实现只置 dead，节点留在场上）。
+	var m3 := r.spawn_enemy_missile(e, Vector2(0, -2400), 0.0)
+	m3.source = null
+	m3.life = EG.MISSILE_LIFE - 0.001
+	m3.step(dt)
+	r._cleanup()
+	var still_there := false
+	for mm in r.missiles:
+		if mm == m3:
+			still_there = true
+	_check("寿命到期的导弹会被清出场景", m3.dead and not still_there)
+
+	# 视野外命中必须在 HUD 上留下方向/伤害标记（以前只能看到敌人莫名掉血）。
+	var rh := _new_run(135)
+	_clear_arena(rh)
+	rh.camera.position = Vector2.ZERO
+	var hud := Hud.new()
+	add_child(hud)
+	hud.bind(rh)
+	rh.hud = hud
+	var far_enemy := _make_enemy(rh, Vector2(0, -3200))
+	rh.damage_enemy(far_enemy, 25.0, far_enemy.position, true)
+	_check("视野外命中会进入 HUD 命中反馈", hud._dmg_feed.size() == 1,
+		"n=%d" % hud._dmg_feed.size())
+	rh.damage_enemy(far_enemy, 25.0, rh.ship.position + Vector2(10, 0), false)
+	_check("视野内命中只走世界伤害数字，不重复叠边缘标记", hud._dmg_feed.size() == 1)
+	_check("击毁提示能说清伤害来源", far_enemy.last_damage_cause != "",
+		far_enemy.last_damage_cause)
+	hud.queue_free()
+	_kill(rh)
+	_kill(r)

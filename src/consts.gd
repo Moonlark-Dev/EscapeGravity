@@ -72,11 +72,26 @@ const MISSILE_MAX_LOCKED := 3
 const MISSILE_GRAVITY_SCALE := 0.6      # always applied; no assist on missiles
 ## 锁定期把敌人外壳当实体：导弹提前转向绕飞，物理上也不允许弹体穿进外壳。
 ## 玩家绕圈时导弹会贴着外壳滑过去，而不是从敌人中间直接穿到另一侧。
-const MISSILE_AVOID_MARGIN := 26.0      # 航向即将擦到“外壳 + 该余量”时开始绕
-const MISSILE_AVOID_LOOKAHEAD := 220.0  # 提前这么远开始修正航向
+## 1.7.1：绕飞只用来避免“从敌人身边擦过时穿模”，不再无条件绕开外壳。
+## 外壳挡在导弹与目标之间时（导弹本来就会撞上它，这正是诱导伤害的来源）
+## 直接放行；敌人在侧后方、只是擦到一点时才会绕。余量与提前量都收小，
+## 视野内锁在玩家背后的导弹才真能砸进外壳。
+const MISSILE_AVOID_MARGIN := 14.0      # 航向即将擦到“外壳 + 该余量”时开始绕
+const MISSILE_AVOID_LOOKAHEAD := 140.0  # 提前这么远开始修正航向
 ## 硬约束的落点稍微压进碰撞半径 0.5px：绕不开的导弹会在碰撞结算里真的打在
 ## 外壳上（脱锁后的发射者同理），而不是贴着外壳滑过去白飞。
 const MISSILE_AVOID_INSET := 0.5
+## 脱锁后的“诱导牵引”：敌人对失去锁定的弹头仍有温和的吸引力，玩家把
+## 导弹甩开之后它不是随机飘走，而是被最近的外壳慢慢拉回去 —— “甩锁 →
+## 回旋 → 撞壳”这条循环因此可读、可靠。只给普通弹与二段加速弹，水雷/
+## 分裂弹头仍然完全无制导。
+const MISSILE_DRIFT_ATTRACT_RANGE := 1400.0
+const MISSILE_DRIFT_ATTRACT_TURN := 0.70    # rad/s，脱锁弹的额外转向
+const MISSILE_DRIFT_ATTRACT_PULL := 150.0   # px/s²，朝最近敌人的位置拉力
+## 停滞销毁：被引力阱/脉冲推到几乎不动、或卡在场景里的导弹必须消失。
+## 速度低于阈值持续 STALL_TIME 秒即销毁（水雷的 90 px/s 巡航不受影响）。
+const MISSILE_STALL_SPEED := 30.0
+const MISSILE_STALL_TIME := 1.0
 
 # ---- Enemy (turret) ----
 const TURRET_RADIUS := 420.0
@@ -99,6 +114,15 @@ const ENEMY_HIDDEN_SPREAD := 1.0     # 偏向敌人方向时的最大角度偏�
 const ENEMY_HIDDEN_EDGE_MIN := 180.0 # 出膛点在屏幕外的额外距离（下界）
 const ENEMY_HIDDEN_EDGE_MAX := 320.0 # 出膛点在屏幕外的额外距离（上界）
 const ENEMY_HIDDEN_MAX := 2          # 未发现时的导弹数量上限（不占 3 枚直射名额）
+## 玩家从敌人身边飞过去之后，敌人要用一支“追击速度”赶上来，而不是以小步
+## 内圈速度（炮塔 18 px/s）永远落在后面。距离超过外壳 + 该值时按蹲守速度
+## × ENEMY_CHASE_MULT 直线逼近，和“未被发现时”的追击倍率保持一致。
+const ENEMY_CHASE_RANGE := 1600.0
+## 刷新点与玩家的最小距离：路线点是按“玩家沿路线前进”预生成的，玩家一旦
+## 偏离路线/飞过头，下一段路线点就可能正好压在玩家脸上。生成前强制推开。
+const ENEMY_SPAWN_PLAYER_MIN := 1900.0
+## 推开/环形找位时的径向步长。
+const ENEMY_SPAWN_SEARCH_STEP := 260.0
 
 # ---- Nest (second non-small enemy) ----
 const NEST_RADIUS := 300.0
@@ -300,14 +324,16 @@ const SHOP_SHELF_MIN := [1, 3, 5]
 const SHOP_SHELF_MAX := [2, 4, 7]
 
 # ---- Celestial bodies ----
-const BODY_RADIUS_MIN := 200.0
-const BODY_RADIUS_MAX := 380.0
+## 1.7.1：星球放大（玩家反馈“星球太小了”）。行星 200~380 → 320~500，
+## 表面引力仍由 BODY_MASS/BODY_MASS_REF 固定为 ≈285，变大的是贴图与 3R 影响圈。
+const BODY_RADIUS_MIN := 320.0
+const BODY_RADIUS_MAX := 500.0
 const BODY_MASS_REF := 290.0
 const BODY_MASS := 24000000.0
 const BODY_GRAVITY_RANGE := 3.0
 const BODY_CORE_CLAMP := 0.85
-const STAR_RADIUS_MIN := 620.0
-const STAR_RADIUS_MAX := 900.0
+const STAR_RADIUS_MIN := 820.0
+const STAR_RADIUS_MAX := 1120.0
 ## Minimum visual gap between a body's surface and any spawned content.  A safe
 ## zone keeps its full expanded sprite (R280) clear of the body, and an enemy
 ## keeps its hull clear too, so nothing can be born inside or hugging a planet.
@@ -331,8 +357,8 @@ const DRONE_LOCK_TIME := 5.0         # 锁定上限；超时即被甩开，不�
 const DRONE_LOSE_DIST := 240.0       # 近身掠过并开始远离的判定距离
 const DRONE_DRIFT_LIFE := 8.0        # 脱锁后直线残骸的存活时间
 const DRONE_ZONE_WARD := 320.0       # 安全区/商店的驱离圈（在完整半径之外）
-const DRONE_SPAWN_EDGE_MIN := 160.0
-const DRONE_SPAWN_EDGE_MAX := 360.0
+const DRONE_SPAWN_EDGE_MIN := 200.0
+const DRONE_SPAWN_EDGE_MAX := 420.0
 
 # ---- Meteor ----
 const METEOR_INTERVAL := 10.0
@@ -341,7 +367,7 @@ const METEOR_KNOCK_DAMAGE := 5.0
 const METEOR_RADIUS := 17.0           # meteor_*.png at 0.42 scale is ~34 px across
 const METEOR_SPEED_MIN := 110.0
 const METEOR_SPEED_MAX := 210.0
-const METEOR_SPAWN_DIST := 900.0
+const METEOR_SPAWN_DIST := 1150.0
 
 # ---- Impact (ramming a hull or a celestial body) ----
 ## 撞击伤害只由撞击瞬间沿法线的速度决定：40 px/s 起算，380 px/s 到顶。
@@ -371,11 +397,19 @@ const ZONE_ENTRY_RADIUS := 78.0      # 进入前只比飞船大一点，玩家�
 const ZONE_EXPAND_TIME := 0.62       # 进入时的扩张动画时长
 ## 安全区是捕获井而不是弹弓：影响圈内用“目标速度”把飞船往圆心带，
 ## 目标速度随距离收缩，并用足够大的增益/加速度上限压掉切向速度。
-const ZONE_CAPTURE_SPEED := 520.0
-const ZONE_CAPTURE_ACCEL := 1600.0
-const ZONE_CAPTURE_GAIN := 3.2
-const ZONE_INFLUENCE_EXTRA := 420.0  # 影响圈 = clearance_radius() + 该值
-const ZONE_ENEMY_CLEAR := 520.0     # 安全区贴图边缘与敌人外壳的最小间距
+## 1.7.1：玩家反馈“没想进安全区也会被吸进去”。捕获井只在玩家确实想进
+## 时生效：影响圈收到 clearance + 180，捕获速度/加速度/增益全部下调。
+## 判定条件（任一成立）：航向有朝圈内的分量；玩家在往圈里推；速度低于
+## ZONE_CAPTURE_MAX_FLYBY（漂移/无动力）；或已经贴到圈边。
+const ZONE_CAPTURE_SPEED := 360.0
+const ZONE_CAPTURE_ACCEL := 900.0
+const ZONE_CAPTURE_GAIN := 2.2
+const ZONE_CAPTURE_MAX_FLYBY := 260.0  # 低于此速度视为漂移，会被接住
+const ZONE_CAPTURE_NEAR_EXTRA := 70.0  # 贴到圈边这么近时总是捕获
+const ZONE_INFLUENCE_EXTRA := 180.0    # 捕获影响圈 = clearance_radius() + 该值
+## 驻留口袋（天体引力归零圈）仍然比捕获圈大：进站路线不能被恒星拽走。
+const ZONE_GRAVITY_SHELTER_EXTRA := 420.0
+const ZONE_ENEMY_CLEAR := 640.0     # 安全区贴图边缘与敌人外壳的最小间距
 const SAFE_FUEL_DIST := 1875.0      # placement band: ~12.5 s of full-thrust delta-v (50 fuel)
 const SHOP_DIST_MIN := 2800.0
 const SHOP_DIST_MAX := 4200.0

@@ -15,10 +15,13 @@ extends RefCounted
 
 const CHUNK := 2048.0                  # must match Galaxy.CHUNK
 const PLAN_AHEAD := 12                 # encounters generated up front
-const FIRST_LEG_MIN := 1900.0          # first enemy stays in the old spawn band
-const FIRST_LEG_MAX := 2400.0
-const LEG_MIN := 2100.0
-const LEG_MAX := 2700.0
+const FIRST_LEG_MIN := 2000.0          # first enemy stays in the old spawn band
+const FIRST_LEG_MAX := 2500.0
+## 1.7.1：段距 2100~2700 → 2600~3200。星球放大后（R320~520）同样长度的
+## 路线会把安全区、商店、检查站和天体挤在一起；段距拉开后每个节点之间
+## 才有真正的“空旷区”。
+const LEG_MIN := 2600.0
+const LEG_MAX := 3200.0
 const MAX_TURN := 0.55                 # ~31.5 deg per leg
 const FORWARD_DOT := 0.35              # every leg keeps advancing along `forward`
 ## The safe zone sits at the midpoint of a leg so it is as far as possible
@@ -30,33 +33,35 @@ const FORWARD_DOT := 0.35              # every leg keeps advancing along `forwar
 ## enemy, so its zone stays early and clears the first attacker instead.
 const SAFE_T := 0.50                   # where the safe zone sits along a leg
 const SAFE_FIRST_T := 0.35             # ... and on the first leg (start -> enemy 0)
-const SAFE_OFFSET_MIN := 470.0
-const SAFE_OFFSET_MAX := 600.0
+const SAFE_OFFSET_MIN := 560.0
+const SAFE_OFFSET_MAX := 720.0
 const SHOP_T := 0.72
-const SHOP_OFFSET_MIN := 1200.0        # clearly farther out than the safe zone
-const SHOP_OFFSET_MAX := 1600.0
+const SHOP_OFFSET_MIN := 1350.0        # clearly farther out than the safe zone
+const SHOP_OFFSET_MAX := 1750.0
 ## 1.5.0：安全区不再每段都有，可能间隔两个敌人；检查站每 3 段出现一次，
 ## 位置在段中点、与安全区/商店相反的一侧，玩家很远就能在地图上看到。
 const SAFE_CHANCE := 0.55              # 普通段出现安全区的概率（不会连续两段缺失）
 const CHECKPOINT_T := 0.50
-const CHECKPOINT_OFFSET_MIN := 520.0
-const CHECKPOINT_OFFSET_MAX := 680.0
+const CHECKPOINT_OFFSET_MIN := 620.0
+const CHECKPOINT_OFFSET_MAX := 800.0
 const BODY_T := 0.50
-const BODY_OFFSET_MIN := 380.0         # inside the anchor planet's 3R influence
-const BODY_OFFSET_MAX := 480.0
-const BODY_RADIUS_MIN := 260.0
-const BODY_RADIUS_MAX := 340.0
+## 侧方锚点的横向偏移改为“天体半径 + 表面留白”：星球放大后固定 380~480
+## 的偏移会让路线直接从行星中间穿过去，所以按半径推算。
+const BODY_SURFACE_MIN := 180.0
+const BODY_SURFACE_MAX := 340.0
+const BODY_RADIUS_MIN := 380.0
+const BODY_RADIUS_MAX := 520.0
 ## 部分路线段会把引力锚点直接放进两个敌人之间的空白路径，形成“直线冲
 ## 进去、被行星带弯”的加速天体。它比侧方锚点小，只有避开安全区、商店、
 ## 两侧敌人和已生成路线天体时才采用；否则回退到侧方锚点。
 const PATH_BODY_CHANCE := 0.42
 const PATH_BODY_T_MIN := 0.56
 const PATH_BODY_T_MAX := 0.78
-const PATH_BODY_OFFSET_MAX := 160.0
-const PATH_BODY_RADIUS_MIN := 140.0
-const PATH_BODY_RADIUS_MAX := 180.0
+const PATH_BODY_OFFSET_MAX := 240.0
+const PATH_BODY_RADIUS_MIN := 200.0
+const PATH_BODY_RADIUS_MAX := 280.0
 const BODY_PAD := 260.0
-const SELF_CLEAR := 900.0              # keep new legs away from old ones
+const SELF_CLEAR := 1100.0             # keep new legs away from old ones
 
 var rng := RandomNumberGenerator.new()
 var seed_value := 0
@@ -151,8 +156,9 @@ func _make_route_body(prev: Vector2, dir: Vector2, leg: float, perp: Vector2,
 	# 检查站与安全区/商店分列路线两侧；有检查站的段把侧方天体换到另一侧，
 	# 避免 R280 检查站和行星表面挤在一起。普通段仍用 -perp（与安全区相反）。
 	var body_perp: Vector2 = perp if checkpoint != Vector2.ZERO else -perp
-	var bp := prev + dir * (leg * BODY_T) + body_perp * rng.randf_range(BODY_OFFSET_MIN, BODY_OFFSET_MAX)
 	var br := rng.randf_range(BODY_RADIUS_MIN, BODY_RADIUS_MAX)
+	var off: float = br + rng.randf_range(BODY_SURFACE_MIN, BODY_SURFACE_MAX)
+	var bp := prev + dir * (leg * BODY_T) + body_perp * off
 	return _body_dict(bp, br, false)
 
 func _body_dict(p: Vector2, r: float, path: bool) -> Dictionary:

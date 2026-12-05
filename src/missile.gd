@@ -47,6 +47,9 @@ var _glow: Sprite2D
 var _trail: CPUParticles2D
 var _t := 0.0
 var _warn: Sprite2D
+## 停滞计时：被引力阱/脉冲推到几乎不动、或卡在场景里的导弹会在
+## MISSILE_STALL_TIME 秒后销毁，不会变成场景里的“静止弹头”。
+var _stall := 0.0
 
 func _ready() -> void:
 	z_index = 15
@@ -217,9 +220,16 @@ func step(delta: float) -> void:
 			var diff2 := wrapf(want - vel.angle(), -PI, PI)
 			var step2 := clampf(diff2, -1.7 * delta, 1.7 * delta)
 			vel = vel.rotated(step2)
+		else:
+			# 1.7.1：脱锁后敌人对它仍有温和的吸引力。不是重新锁定（不占敌人
+			# 的锁定名额、也不会再触发脱锁奖励），只是让它朝最近的外壳弯回去。
+			_drift_towards_enemy(delta)
 		if vel.length() > 1.0:
 			angle = vel.angle()
 
+	if _stalled(delta):
+		_expire()
+		return
 	position += vel * delta
 	if locked:
 		_resolve_hull_penetration()
@@ -235,6 +245,48 @@ func step(delta: float) -> void:
 		_trail.color = Color(0.45, 1.0, 0.8, 0.65)
 	else:
 		_sprite.modulate = _base_mod if locked else _base_mod.darkened(0.18)
+
+## 脱锁弹的诱导牵引：朝最近的敌舰缓慢弯过去。只作用于有制导能力的普通弹
+## 与二段加速弹；水雷、分裂弹头保持完全无制导，黑入弹走自己的制导。
+func _drift_towards_enemy(delta: float) -> void:
+	if kind == "mine" or kind == "frag" or hacked:
+		return
+	if run == null:
+		return
+	var e = run._nearest_enemy(position)
+	if e == null or not is_instance_valid(e) or e.dead:
+		return
+	var to_e: Vector2 = e.position - position
+	var dist: float = to_e.length()
+	if dist < 0.001 or dist > EG.MISSILE_DRIFT_ATTRACT_RANGE:
+		return
+	# 已经停住的弹头不享受这份牵引：它应该按“停滞销毁”处理，而不是被
+	# 慢慢拖成一颗新的追踪弹。
+	if vel.length() < EG.MISSILE_STALL_SPEED:
+		return
+	var fade: float = 0.35 + 0.65 * (1.0 - dist / EG.MISSILE_DRIFT_ATTRACT_RANGE)
+	if vel.length() > 1.0:
+		var diff: float = wrapf(to_e.angle() - vel.angle(), -PI, PI)
+		var step: float = clampf(diff, -EG.MISSILE_DRIFT_ATTRACT_TURN * fade * delta,
+			EG.MISSILE_DRIFT_ATTRACT_TURN * fade * delta)
+		vel = vel.rotated(step)
+	vel += to_e.normalized() * EG.MISSILE_DRIFT_ATTRACT_PULL * fade * delta
+
+## 速度过低持续一段时间就判定为“停住的导弹”：返回 true 表示这一帧应当销毁。
+func _stalled(delta: float) -> bool:
+	if vel.length() < EG.MISSILE_STALL_SPEED:
+		_stall += delta
+		return _stall >= EG.MISSILE_STALL_TIME
+	_stall = 0.0
+	return false
+
+## 停滞销毁：留一点火花再消失，不触发命中/爆炸奖励，避免变成“白送的击杀”。
+func _expire() -> void:
+	if dead:
+		return
+	if run != null and run.fx_layer != null:
+		Fx.sparks(run.fx_layer, position, Color(0.65, 0.7, 0.85, 0.5), 5, 70.0)
+	dead = true
 
 ## 黑入计时：目标死亡时改锁最近的敌人；时间到就安静地脱锁，不触发
 ## on_missile_unlock（那会白送近炸增幅的回盾）。
@@ -277,6 +329,12 @@ func _avoidance_steer(cur: float) -> float:
 		# 永远贴着外壳绕圈打不进去。
 		if hacked and e == hack_target:
 			continue
+		# 1.7.1：外壳正好挡在“导弹→目标”的连线上时不再绕飞——导弹本来就会
+		# 砸进这层壳，这正是玩家把导弹诱导到敌人身上的伤害来源。只有外壳
+		# 在侧边、本来只是擦过时才会绕开，避免弹体从敌人贴图里穿过去。
+		# 发射者在锁定中本来就不结算碰撞（发射豁免），它始终参与绕飞。
+		if e != source and _hull_blocks_aim(e, run.target_position(self)):
+			continue
 		var rel: Vector2 = position - e.position
 		var dist := rel.length()
 		var hull: float = e.radius + EG.MISSILE_RADIUS
@@ -300,6 +358,16 @@ func _avoidance_steer(cur: float) -> float:
 			best_urgency = urgency
 			best = off
 	return best
+
+## 外壳是否挡在导弹与目标之间（线段到圆心的距离小于外壳半径）。挡在中间
+## 的壳会被导弹撞上，所以不需要、也不应该绕飞。
+func _hull_blocks_aim(e, target_pos: Vector2) -> bool:
+	var seg := target_pos - position
+	var l2 := seg.length_squared()
+	if l2 < 1.0:
+		return false
+	var t: float = clampf((e.position - position).dot(seg) / l2, 0.0, 1.0)
+	return (position + seg * t).distance_to(e.position) < e.radius
 
 ## 硬约束：锁定期弹体不能进入敌舰外壳。真的贴上就把位置推回表面，并把
 ## 撞向舰体的速度分量改成沿切线的滑行速度——表现为贴着外壳绕飞。

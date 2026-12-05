@@ -50,6 +50,10 @@ var _radar_t := 0.0
 var _threat_arc: Sprite2D
 var _bearings: Array = []
 var _markers: Array = []
+## 视野外命中反馈：屏幕边缘的方向箭头 + 伤害数字池。世界空间的 Fx.text
+## 在屏幕外看不见，所以“敌人被看不见的导弹打死”以前完全没有反馈。
+var _dmg_markers: Array = []
+var _dmg_feed: Array = []
 
 var _inv_holder: Control
 var _inv_slots: Array = []
@@ -107,6 +111,7 @@ func _build() -> void:
 	_build_skills()
 	_build_touch()
 	_build_markers()
+	_build_damage_feed()
 	_build_toasts()
 	_build_overlay()
 	if not Controls.device_changed.is_connected(_on_device_changed):
@@ -1048,6 +1053,95 @@ func _refresh_threats() -> void:
 	_threat_arc.scale = Vector2.ONE * clampf(0.55 + t * 0.45, 0.55, 1.0)
 	_threat_arc.modulate = Color(1.0, 0.35, 0.3, 0.55).lerp(Color(0.4, 1.0, 0.95, 0.45), t)
 
+## 视野外命中标记池：只用箭头贴图 + 文字，不绘制任何几何图形。
+func _build_damage_feed() -> void:
+	for i in range(8):
+		var g := Control.new()
+		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.visible = false
+		info_root.add_child(g)
+		var arrow := TextureRect.new()
+		arrow.texture = Assets.world("arrow")
+		arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		arrow.size = Vector2(26, 26)
+		arrow.modulate = Color(1.0, 0.72, 0.42, 0.95)
+		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.add_child(arrow)
+		var label := Assets.label("", 16, Color(1.0, 0.78, 0.55), 4)
+		label.size = Vector2(70, 20)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.add_child(label)
+		_dmg_markers.append({"root": g, "arrow": arrow, "label": label})
+
+## 一次命中：如果命中点在屏幕外，就在屏幕边缘对应方位闪一个伤害数字。
+func damage_event(world_pos: Vector2, amount: int, cause: String = "") -> void:
+	if run == null or _dmg_markers.is_empty() or amount <= 0:
+		return
+	if _info_hidden or run.player_hidden or run.state != Run.State.PLAYING:
+		return
+	var sp: Vector2 = _world_to_screen(world_pos)
+	if Rect2(Vector2.ZERO, root.size).grow(26.0).has_point(sp):
+		return  # 视野内：世界空间的伤害数字已经足够
+	# 找一个当前没被占用的标记；全被占用时顶掉最旧的一条。
+	var slot: Dictionary = {}
+	for cand in _dmg_markers:
+		var used := false
+		for e in _dmg_feed:
+			if e["slot"] == cand:
+				used = true
+				break
+		if not used:
+			slot = cand
+			break
+	if slot.is_empty():
+		var old: Dictionary = _dmg_feed[0]
+		_dmg_feed.remove_at(0)
+		slot = old["slot"]
+	_dmg_feed.append({"slot": slot, "world": world_pos, "amount": amount,
+		"cause": cause, "t": 0.0, "life": 1.25, "base": Vector2.ZERO})
+
+func _refresh_damage_feed(delta: float) -> void:
+	if _dmg_feed.is_empty():
+		return
+	var size := root.size
+	var center := size * 0.5
+	var inset := EG.HUD_BEARING_INSET + 26.0
+	var half := size * 0.5 - Vector2(inset, inset)
+	for i in range(_dmg_feed.size() - 1, -1, -1):
+		var entry: Dictionary = _dmg_feed[i]
+		entry["t"] = float(entry["t"]) + delta
+		if float(entry["t"]) >= float(entry["life"]):
+			(entry["slot"]["root"] as Control).visible = false
+			_dmg_feed.remove_at(i)
+			continue
+		var sp: Vector2 = _world_to_screen(entry["world"])
+		var dir: Vector2 = sp - center
+		dir = dir.normalized() if dir.length() > 1.0 else Vector2.RIGHT
+		var t: float = minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+		entry["base"] = center + dir * t
+		entry["dir"] = dir
+	for i in range(_dmg_feed.size()):
+		var entry: Dictionary = _dmg_feed[i]
+		var base: Vector2 = entry["base"]
+		# 同一方位的连击叠在一起往上错开（每帧从基准点重算，不会累积漂移）。
+		var stack := 0.0
+		for j in range(i):
+			if (entry["base"] as Vector2).distance_to(_dmg_feed[j]["base"]) < 38.0:
+				stack += 30.0
+		var g: Control = entry["slot"]["root"]
+		var slot: Dictionary = entry["slot"]
+		var k: float = float(entry["t"]) / float(entry["life"])
+		g.visible = true
+		g.position = base - Vector2(13, 13) - Vector2(0, stack)
+		var arrow: TextureRect = slot["arrow"]
+		var dir2: Vector2 = entry["dir"]
+		arrow.rotation = dir2.angle()
+		arrow.modulate.a = clampf(1.0 - maxf(0.0, k - 0.55) / 0.45, 0.0, 1.0)
+		var label: Label = slot["label"]
+		label.text = "%d" % int(entry["amount"])
+		label.position = Vector2(20.0 if dir2.x >= 0.0 else -70.0, -24.0)
+		label.modulate.a = arrow.modulate.a
+
 func _refresh_hint() -> void:
 	if Store.touch_mode:
 		_hint_label.visible = false
@@ -1143,6 +1237,8 @@ func flash_update(delta: float) -> void:
 	if _flash_t > 0.0:
 		_flash_t = maxf(0.0, _flash_t - delta)
 		flash_rect.modulate.a = _flash_color.a * (_flash_t / 0.30)
+	if not _dmg_markers.is_empty():
+		_refresh_damage_feed(delta)
 
 func emphasize_radar() -> void:
 	_radar_emph = 1.0
@@ -1165,6 +1261,10 @@ func set_info_hidden(hidden: bool) -> void:
 	_threat_arc.visible = false
 	for m in _markers:
 		m["root"].visible = false
+	if hidden:
+		for dm in _dmg_markers:
+			dm["root"].visible = false
+		_dmg_feed.clear()
 	_hint_label.visible = false if hidden else not Store.touch_mode
 	_touch_root.visible = Store.touch_mode
 

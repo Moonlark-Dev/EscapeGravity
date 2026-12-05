@@ -40,6 +40,9 @@ var burst_gap := 0.0
 var dead := false
 var hit_flash := 0.0
 var facing := 0.0                    # +X = 0, only aegis / twin use it
+## 最近一次伤害来源（"导弹" / "黑入弹" / "陨石" / "冲撞装甲" …），用于 HUD
+## 的击毁提示与“视野外命中”播报。
+var last_damage_cause := ""
 
 # Twin pair state (leader drives the formation).
 var twin: Enemy = null
@@ -275,29 +278,34 @@ func _avoidance(player_pos: Vector2) -> Vector2:
 			avoid += (tangent * 1.9 + away2 * 1.2) * push * 2.2
 	return avoid
 
-func _move_single(delta: float, dir: Vector2, dist_to_player: float) -> void:
-	var spd: float = speed_in if in_view else speed_out
+## 移动速度分三层：蹲守圈内用内圈速度慢慢蹭；离开蹲守圈时用“接近速度”
+## （视野内外不同）；被玩家甩到很远时用 1.5× 蹲守速度追赶。这样玩家从敌人
+## 身边飞过去之后，它会真的追上来，而不是停在原地当背景（1.7.1）。
+func travel_speed(dist_to_player: float) -> float:
+	var spd: float = speed_in
+	var far: bool = dist_to_player > radius + EG.ENEMY_CHASE_RANGE
+	if not discovered or far:
+		spd = speed_out * EG.ENEMY_CHASE_MULT
+	elif dist_to_player > radius + 520.0:
+		spd = speed_out if not in_view else maxf(speed_in, speed_out * 0.5)
 	if enraged:
 		spd *= EG.CHECKPOINT_ENEMY_SPEED_MULT
-	if not discovered:
-		# Hidden hunters close in faster and ignore the normal standoff.
-		spd = speed_out * EG.ENEMY_CHASE_MULT * (EG.CHECKPOINT_ENEMY_SPEED_MULT if enraged else 1.0)
+	return spd
+
+func _move_single(delta: float, dir: Vector2, dist_to_player: float) -> void:
+	var spd: float = travel_speed(dist_to_player)
 	if hunting:
 		if not discovered and not in_view:
 			position += dir * spd * delta
 		elif dist_to_player > radius + 520.0:
 			position += dir * spd * delta
 		elif dist_to_player < radius + 260.0:
-			position -= dir * spd * 0.55 * delta
+			position -= dir * speed_in * (EG.CHECKPOINT_ENEMY_SPEED_MULT if enraged else 1.0) * 0.55 * delta
 
-## 双子中继站：两站以 pair_center 为中心、间距 750px 同步公转，整体像单个
+## 双子中继站：两站以 pair_center 为中心、间距 1500px 同步公转，整体像单个
 ## 敌人一样逼近/后退。跟班的位置由 leader 直接写入，自己不再单独移动。
 func _move_pair(delta: float, dir: Vector2, dist_to_player: float) -> void:
-	var spd: float = speed_in if in_view else speed_out
-	if enraged:
-		spd *= EG.CHECKPOINT_ENEMY_SPEED_MULT
-	if not discovered:
-		spd = speed_out * EG.ENEMY_CHASE_MULT * (EG.CHECKPOINT_ENEMY_SPEED_MULT if enraged else 1.0)
+	var spd: float = travel_speed(dist_to_player)
 	pair_angle += EG.PYLON_ORBIT * delta
 	if hunting or not discovered:
 		if (not discovered and not in_view) or dist_to_player > radius + 520.0:

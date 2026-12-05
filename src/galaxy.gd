@@ -25,9 +25,10 @@ func _init(p_run, p_seed: int) -> void:
 
 func start(origin: Vector2) -> void:
 	# Step 1: star system / scenic bodies.
-	_add_body(origin + Vector2(2250, -1250), 320.0, "planet", 1, true)
-	_add_body(origin + Vector2(-2600, 1950), 260.0, "planet", 2, true)
-	_add_body(origin + Vector2(1400, 3000), 200.0, "planet", 3, true)
+	# 1.7.1：初始风景行星同步放大（玩家反馈“星球太小了”）。
+	_add_body(origin + Vector2(2250, -1250), 460.0, "planet", 1, true)
+	_add_body(origin + Vector2(-2600, 1950), 380.0, "planet", 2, true)
+	_add_body(origin + Vector2(1400, 3000), 320.0, "planet", 3, true)
 	ensure_around(origin)
 
 ## Step 3 of map generation: build the hidden travel route after the galaxy and
@@ -81,10 +82,13 @@ func _generate_chunk(c: Vector2i) -> void:
 				var n_planets := srng.randi_range(2, 4)
 				for i in range(n_planets):
 					var ang := srng.randf() * TAU
-					var dist := star_r + srng.randf_range(950.0, 2500.0)
+					var dist := star_r + srng.randf_range(1250.0, 2900.0)
 					var pr := srng.randf_range(EG.BODY_RADIUS_MIN, EG.BODY_RADIUS_MAX)
 					var ppos := star_pos + Vector2.RIGHT.rotated(ang) * dist
-					if body_fits(ppos, pr, 380.0) and _point_in_chunk(ppos, c):
+					# 行星允许落在恒星所在区块之外：以前要求同区块，而行星轨道
+					# 半径远大于区块半宽，于是恒星系统几乎总是光的。天体只在
+					# 恒星自己那个区块里生成一次，不会重复。
+					if body_fits(ppos, pr, 380.0):
 						var pb = _add_body(ppos, pr, "planet", srng.randi_range(1, 3), false)
 						if pb != null:
 							chunk_bodies.append(pb)
@@ -106,7 +110,7 @@ func _generate_chunk(c: Vector2i) -> void:
 	# a few extra planets even in star chunks, at the chunk corners
 	if has_star and crng.randf() < 0.35:
 		var p2 := base + Vector2(crng.randf_range(400, 900), crng.randf_range(400, 900))
-		var r2 := crng.randf_range(210.0, 340.0)
+		var r2 := crng.randf_range(320.0, 460.0)
 		if body_fits(p2, r2, 600.0):
 			var nb2 = _add_body(p2, r2, "planet", crng.randi_range(1, 3), false)
 			if nb2 != null:
@@ -121,7 +125,7 @@ func _generate_chunk(c: Vector2i) -> void:
 				crng.randf_range(260.0, CHUNK - 260.0),
 				crng.randf_range(260.0, CHUNK - 260.0)
 			)
-			var gr := crng.randf_range(200.0, 320.0)
+			var gr := crng.randf_range(320.0, 440.0)
 			if body_fits(gp, gr, 320.0):
 				var gb = _add_body(gp, gr, "planet", crng.randi_range(1, 3), false)
 				if gb != null:
@@ -134,7 +138,7 @@ func _generate_chunk(c: Vector2i) -> void:
 					CHUNK * (0.28 + 0.22 * gx),
 					CHUNK * (0.28 + 0.22 * gy)
 				)
-				var gr2 := crng.randf_range(190.0, 300.0)
+				var gr2 := crng.randf_range(300.0, 400.0)
 				if body_fits(gp2, gr2, 320.0):
 					var gb2 = _add_body(gp2, gr2, "planet", crng.randi_range(1, 3), false)
 					if gb2 != null:
