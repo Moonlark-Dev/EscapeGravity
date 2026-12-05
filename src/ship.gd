@@ -33,6 +33,8 @@ var dash_dir := Vector2.RIGHT
 var dash_speed := 0.0
 var dead := false
 var _boost_idle := 0.0
+var _burst_prev := false
+var _burst_cd := 0.0
 var _hull: Sprite2D
 var _plume: Sprite2D
 var _shield_sprite: Sprite2D
@@ -102,7 +104,17 @@ func step(delta: float, dir: Vector2, want_boost: bool) -> void:
 		energy = minf(energy_max, energy + EG.SHIP_ENERGY_REGEN * energy_regen_mult * delta)
 	var has_input: bool = dir.length() > 0.15 and fuel > 0.0
 	var dir_n := dir.normalized() if has_input else Vector2.ZERO
+	_burst_cd = maxf(0.0, _burst_cd - delta)
+	# 1.6.0 点按加力：在按下加力的那一帧把速度矢量朝输入方向扳一下。它不改
+	# 加力最高速（仍封顶 212），但瞬时改变方向，是“急转甩掉导弹指向”的核心
+	# 动作；按住不放只触发一次，必须松开再按。
+	var burst_pressed: bool = want_boost and not _burst_prev
+	_burst_prev = want_boost
 	var speed0 := vel.length()
+	if burst_pressed and has_input and dash_time <= 0.0 and _burst_cd <= 0.0 \
+			and boost_ready and (boost_free or boost_meter >= EG.SHIP_BOOST_BURST_COST):
+		_apply_boost_burst(dir_n)
+		speed0 = vel.length()
 	var was_boosting := boosting
 	var can_boost: bool = has_input and want_boost and boost_ready and boost_meter > 0.02
 	var cap: float = EG.SHIP_MAX_SPEED * (EG.SHIP_BOOST_SPEED_MULT if can_boost else 1.0)
@@ -184,6 +196,31 @@ func step(delta: float, dir: Vector2, want_boost: bool) -> void:
 	_update_visual(delta)
 	if run != null:
 		Audio.loop_sfx("sfx_thrust", thrusting, -16.0 if boosting else -21.0, 1.08 if boosting else 0.94)
+
+## 点按加力：一次性把速度矢量朝输入方向扳过去。合成速度封顶在加力极速
+## 212（不会在无阻力下靠连点永久叠速），但方向是瞬时的——这正是 1.6.0
+## 甩掉导弹指向的手段。加力槽按固定 0.8 秒计费，燃料仍按实际 Δv 扣。
+func _apply_boost_burst(dir_n: Vector2) -> void:
+	var before := vel.length()
+	var nv := vel + dir_n * EG.SHIP_BOOST_BURST
+	var cap: float = maxf(before, EG.SHIP_MAX_SPEED * EG.SHIP_BOOST_SPEED_MULT)
+	if nv.length() > cap:
+		nv = nv.normalized() * cap
+	var moved := nv.distance_to(vel)
+	vel = nv
+	if moved > 0.01 and not boost_free:
+		var spent := moved / maxf(EG.SHIP_ACCEL * EG.SHIP_BOOST_MULT * boost_mult, 0.001)
+		fuel = maxf(0.0, fuel - EG.SHIP_FUEL_BOOST * spent * fuel_cost_mult)
+	if not boost_free:
+		boost_meter = maxf(0.0, boost_meter - EG.SHIP_BOOST_BURST_COST)
+		if boost_meter <= 0.02:
+			boost_meter = 0.0
+			boost_ready = false
+	_burst_cd = EG.SHIP_BOOST_BURST_CD
+	_boost_idle = 0.0
+	if run != null:
+		Fx.warp(run.fx_layer, position, Color(0.55, 0.9, 1.0, 0.55))
+		Fx.sparks(run.fx_layer, position + dir_n * 18.0, Color(0.6, 0.95, 1.0, 0.9), 8, 130.0)
 
 func _update_visual(delta: float) -> void:
 	shield_ratio = clampf(shield / maxf(shield_max, 1.0), 0.0, 1.0)

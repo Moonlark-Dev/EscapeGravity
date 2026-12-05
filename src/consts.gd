@@ -31,6 +31,12 @@ const SHIP_BOOST_MAX := 6.6          # initial gauge; 3x the old 2.2 s tank
 const SHIP_BOOST_REFILL := 1.6          # per second, after the 0.7 s pause
 const SHIP_BOOST_RESUME := 0.22         # hysteresis: refill before re-engage
 const SHIP_BOOST_REFILL_DELAY := 0.7
+## 1.6.0 点按加力：按下那一帧把速度矢量朝输入方向瞬时扳过去（冲量 200 px/s，
+## 合成速度封顶在加力极速 212，不会在无阻力下永久叠加速）。这是“急转 + 点按”
+## 甩导弹指向的核心动作；消耗加力槽 0.8 秒，0.55 秒内不能连点。
+const SHIP_BOOST_BURST := 200.0
+const SHIP_BOOST_BURST_COST := 0.8
+const SHIP_BOOST_BURST_CD := 0.55
 const SHIP_FUEL_MAX := 270.0        # 1.4.0：500 收紧后按试玩反馈定为 270，滑行免费、补给仍有分量
 const SHIP_FUEL_THRUST := 4.0        # per second of full thrust (actual delta-v)
 const SHIP_FUEL_BOOST := 4.8          # 1.2x thrust cost (was 2x)
@@ -47,8 +53,17 @@ const SHIP_ENERGY_REGEN := 2.5
 
 # ---- Missile ----
 const MISSILE_SPEED := 150.0
+## 最低级敌人的最低级导弹：第一个敌人（深度 1 的炮塔）发射的普通弹略低于
+## 玩家基准速度 150，开局可以直接拉开；深度 2 起恢复 150。
+const MISSILE_SPEED_FIRST := 138.0
 const MISSILE_TURN := 0.525
+## 只用于子母分裂弹：锁定 5 秒后分裂成三枚无锁弹头（普通弹不再按时间脱锁）。
 const MISSILE_LOCK_TIME := 5.0
+## 1.6.0 自动脱锁：不再数秒，而是看“导弹→玩家”与导弹航向的夹角。导弹的
+## 转向跟不上了就脱锁直线飞；进入屏幕后的校准期（炮口出膛 / 侧向入场 /
+## 绕壳修正）先不判，避免刚出膛就被自己的炮口角度判死。
+const MISSILE_LOCK_ARM_TIME := 0.9
+const MISSILE_UNLOCK_ANGLE := 60.0 * PI / 180.0
 const MISSILE_LIFE := 18.0
 const MISSILE_RADIUS := 12.0          # missile.png is 64x28; 12 px half-width
 const MISSILE_DMG_ENEMY := 25.0

@@ -1168,6 +1168,10 @@ func spawn_enemy_missile(enemy: Enemy, muzzle: Vector2, angle: float, ammo: Stri
 	m.position = muzzle
 	m.angle = angle
 	var spd := EG.MISSILE_SPEED
+	# 最低级敌人的最低级导弹：第一个敌人（深度 1）的普通弹略低于玩家基准速度，
+	# 让开局能先拉开距离；更深层的敌人恢复 150。
+	if enemy != null and enemy.depth <= 1:
+		spd = EG.MISSILE_SPEED_FIRST
 	match ammo:
 		"booster":
 			spd = EG.BOOSTER_SLOW_SPEED
@@ -2805,7 +2809,7 @@ func _tutorial_step(delta: float) -> void:
 	var intro_key := "左摇杆 推进 · RB 加力 · Y 脉冲" if Controls.using_pad() else "WASD 推进 · Shift 加力 · J 脉冲"
 	var texts := [
 		[2.0, intro_key, EG.C_CYAN],
-		[10.0, "导弹锁你 5 秒后脱锁：把它的弹道引向炮塔", EG.C_AMBER],
+		[10.0, "导弹靠持续转向咬住你：急转或点按加力甩开指向就会脱锁", EG.C_AMBER],
 		[18.0, "护盾只有 20，敌方导弹一击必杀", EG.C_MAGENTA],
 		[26.0, "松开推进不会减速；技能消耗蓝条，蓝条会缓慢回充", EG.C_MINT],
 		[34.0, "贴近行星时辅助装置会自动绕行加速，离开引力圈后速度保留", EG.C_CYAN],
@@ -2818,7 +2822,7 @@ func _tutorial_step(delta: float) -> void:
 	if Store.touch_mode:
 		texts = [
 			[2.0, "拖动左摇杆推进 · 右侧加力键冲刺 · 脉冲技能", EG.C_CYAN],
-			[10.0, "导弹锁你 5 秒后脱锁：把它的弹道引向炮塔", EG.C_AMBER],
+			[10.0, "导弹靠持续转向咬住你：急转或点按加力甩开指向就会脱锁", EG.C_AMBER],
 			[18.0, "护盾只有 20，敌方导弹一击必杀", EG.C_MAGENTA],
 			[26.0, "松开推进不会减速；技能消耗蓝条，蓝条会缓慢回充", EG.C_MINT],
 			[34.0, "贴近行星时辅助装置会自动绕行加速，离开引力圈后速度保留", EG.C_CYAN],

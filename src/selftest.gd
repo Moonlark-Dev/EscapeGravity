@@ -210,7 +210,7 @@ func _test_physics() -> void:
 	_check("加力结束后保持 212 惯性", absf(r.ship.vel.length() - 212.0) < 2.0,
 		"speed=%.1f" % r.ship.vel.length())
 
-	# single-frame thrust ratio
+	# single-frame thrust ratio：点按加力的第一帧带瞬时冲量，持续推力要看第二帧。
 	r.ship.position = Vector2.ZERO
 	r.ship.vel = Vector2.ZERO
 	r.ship.boost_meter = r.ship.boost_cap
@@ -220,6 +220,7 @@ func _test_physics() -> void:
 	r.auto_boost = false
 	r.simulate(dt)
 	var v1 := r.ship.vel.length()
+	# 先按一下加力，把瞬时冲量花掉（同时验证它确实存在）。
 	r.ship.position = Vector2.ZERO
 	r.ship.vel = Vector2.ZERO
 	r.ship.fuel = r.ship.fuel_max
@@ -227,8 +228,29 @@ func _test_physics() -> void:
 	r.ship.boost_ready = true
 	r.auto_boost = true
 	r.simulate(dt)
-	var v2 := r.ship.vel.length()
-	_check("加力推力 3×", absf(v2 / maxf(v1, 0.001) - 3.0) < 0.12, "plain=%.2f boost=%.2f" % [v1, v2])
+	var burst_v := r.ship.vel.length()
+	_check("点按加力在按下那一帧给瞬时大加速", burst_v > 200.0, "speed=%.1f" % burst_v)
+	_check("点按加力消耗 0.8 秒加力槽",
+		r.ship.boost_meter <= r.ship.boost_cap - EG.SHIP_BOOST_BURST_COST + 0.05,
+		"meter=%.2f" % r.ship.boost_meter)
+	# 第二帧：按住加力，比较持续推力倍率（从 100 起步，不撞 212 上限）。
+	r.ship.position = Vector2.ZERO
+	r.ship.vel = Vector2.RIGHT * 100.0
+	r.ship.fuel = r.ship.fuel_max
+	r.auto_boost = true
+	r.simulate(dt)
+	var v2 := r.ship.vel.length() - 100.0
+	_check("加力持续推力 3×", absf(v2 / maxf(v1, 0.001) - 3.0) < 0.12, "plain=%.2f boost=%.2f" % [v1, v2])
+	# 连点也不能在无阻力下叠速：合成速度仍封顶在加力极速。
+	r.auto_boost = false
+	r.simulate(dt)
+	r.ship.boost_meter = r.ship.boost_cap
+	r.ship.boost_ready = true
+	r.auto_boost = true
+	r.simulate(dt)
+	_check("连点点按加力不会突破加力极速",
+		r.ship.vel.length() <= EG.SHIP_MAX_SPEED * EG.SHIP_BOOST_SPEED_MULT + 1.0,
+		"speed=%.1f" % r.ship.vel.length())
 
 	# 加力槽回充只看“是否在加力”，推进中不再阻止恢复
 	r.auto_boost = false
@@ -342,26 +364,62 @@ func _test_missiles() -> void:
 	_clear_arena(r)
 	r.ship.position = Vector2.ZERO
 	var e := _make_enemy(r, Vector2(0, -1600))
-	var m := r.spawn_enemy_missile(e, Vector2(0, 300), 0.0)
+	var m := r.spawn_enemy_missile(e, Vector2(0, -3000), 0.0)
 	m.source = null
-	_check("导弹速度 150", absf(m.speed - 150.0) < 0.01 and m.vel.length() < 151.0)
+	_check("最低级敌人的普通弹略低于玩家基准速度（138 < 150）",
+		absf(m.speed - EG.MISSILE_SPEED_FIRST) < 0.01 and m.speed < EG.SHIP_MAX_SPEED,
+		"speed=%.1f" % m.speed)
+	# 只取前 0.3 秒（仍在 0.9 秒校准期内），避免指向判定先脱锁。
 	var a0 := m.angle
-	for i in range(60):
+	for i in range(18):
 		m.step(dt)
 	var turned := absf(wrapf(m.angle - a0, -PI, PI))
-	_check("导弹转向率 0.525 rad/s", absf(turned - 0.525) < 0.03, "turn=%.3f" % turned)
+	_check("导弹转向率 0.525 rad/s", absf(turned / (18.0 * dt) - 0.525) < 0.03,
+		"turn=%.3f" % (turned / (18.0 * dt)))
+	m.remove()
+	r.missiles.erase(m)
 	_check("导弹碰撞半径 12", EG.MISSILE_RADIUS == 12.0)
 
-	# lock timer starts in view and expires after 5 s
-	var m2 := r.spawn_enemy_missile(e, Vector2(0, 300), 0.0)
+	# 更深层的敌人恢复 150（最低级敌人只有第一个炮塔）。
+	var e_deep := _make_enemy(r, Vector2(0, -1600))
+	e_deep.depth = 3
+	var m_deep := r.spawn_enemy_missile(e_deep, Vector2(0, -300), 0.0)
+	_check("深度 2 起的普通弹速度回到 150", absf(m_deep.speed - EG.MISSILE_SPEED) < 0.01,
+		"speed=%.1f" % m_deep.speed)
+	m_deep.remove()
+	r.missiles.erase(m_deep)
+	e_deep.remove()
+	r.enemies.erase(e_deep)
+	r.current_enemy = e
+
+	# 1.6.0 自动脱锁：不再按 5 秒计时，而是看航向与“导弹→玩家”的夹角。
+	# 把导弹钉在玩家正前方 6 秒，航向始终对准玩家，锁不该断。
+	r.ship.position = Vector2.ZERO
+	var m2 := r.spawn_enemy_missile(e, Vector2(0, 300), -PI * 0.5)
 	m2.source = null
-	for i in range(int(4.9 * 60.0)):
+	for i in range(int(6.0 * 60.0)):
+		m2.position = Vector2(0, 300)
+		m2.vel = Vector2.UP * m2.speed
 		m2.step(dt)
-	var still_locked := m2.is_locked()
-	for i in range(int(0.3 * 60.0)):
-		m2.step(dt)
-	_check("屏幕内 5s 后脱锁", still_locked and not m2.is_locked())
+	_check("持续指向玩家时不会按 5 秒定时脱锁", m2.is_locked())
 	m2.remove()
+	r.missiles.erase(m2)
+
+	# 玩家绕到导弹背后：指向夹角超过阈值，立刻脱锁。
+	var m_rel := r.spawn_enemy_missile(e, Vector2(0, -300), PI * 0.5)
+	m_rel.source = null
+	for i in range(int(1.1 * 60.0)):
+		m_rel.position = Vector2(0, -300)
+		m_rel.vel = Vector2.DOWN * m_rel.speed
+		m_rel.step(dt)
+	var rel_locked := m_rel.is_locked()
+	r.ship.position = Vector2(0, -900)          # 玩家绕到导弹身后
+	m_rel.step(dt)
+	_check("导弹指向与玩家方位的夹角超过阈值即脱锁",
+		rel_locked and not m_rel.is_locked())
+	m_rel.remove()
+	r.missiles.erase(m_rel)
+	r.ship.position = Vector2.ZERO
 
 	# damage: 25 per missile, 2 hits kill a 50 hp turret
 	var hp0 := e.hp
@@ -434,16 +492,22 @@ func _test_missiles() -> void:
 	var m_obs := r.spawn_enemy_missile(e_obs, Vector2(0, -2100), PI * 0.5)
 	m_obs.source = null
 	m_obs.seen = false
+	# 1.6.0 起指向丢失会脱锁，脱锁后允许直接撞进外壳（这正是诱导伤害的
+	# 一部分）；这里只验证“仍锁定时”弹体不会穿进外壳，并记录绕飞轨迹。
 	var min_clear := 1.0e9
 	var detour := 0.0
+	var locked_time := 0.0
 	for i in range(int(9.0 * 60.0)):
+		var was_locked: bool = m_obs.is_locked()
 		m_obs.step(dt)
 		if m_obs.dead:
 			break
-		min_clear = minf(min_clear, m_obs.position.distance_to(e_obs.position) - e_obs.radius)
+		if was_locked:
+			locked_time += dt
+			min_clear = minf(min_clear, m_obs.position.distance_to(e_obs.position) - e_obs.radius)
 		detour = maxf(detour, absf(m_obs.position.x))
-	_check("锁定期导弹不会穿进敌人外壳", m_obs.is_locked() and min_clear >= EG.MISSILE_RADIUS - 1.0,
-		"min_clear=%.1f" % min_clear)
+	_check("锁定期导弹不会穿进敌人外壳", locked_time > 2.0 and min_clear >= EG.MISSILE_RADIUS - 1.0,
+		"locked=%.1fs min_clear=%.1f" % [locked_time, min_clear])
 	_check("锁定期导弹贴着外壳绕飞（横向绕行）", detour > 120.0, "detour=%.0f" % detour)
 	_kill(r)
 
@@ -2338,7 +2402,9 @@ func _test_shop_shelves() -> void:
 func _test_bot_playability() -> Dictionary:
 	var attempts: Array = []
 	for i in range(3):
-		attempts.append(await _bot_attempt(200 + i, 700.0 + i * 90.0, false))
+		# 普通模式贴着外壳绕圈、靠点按加力做最后一刻闪避；无敌模式只需要验证
+		# 诱导循环，沿用大半径绕圈（不需要为规避导弹改走位）。
+		attempts.append(await _bot_attempt(200 + i, 620.0 + i * 40.0, false))
 		attempts.append(await _bot_attempt(300 + i, 700.0 + i * 90.0, true))
 	var invuln_runs := 0
 	var invuln_kills := 0
@@ -2390,6 +2456,9 @@ func _bot_attempt(seed_value: int, orbit_radius: float, invuln: bool) -> Diction
 			input = (r.ship.position - e.position).normalized()
 		var danger := false
 		var in_pulse_range := false
+		var evade := Vector2.ZERO
+		var close_danger := false
+		var near_missile := false
 		for m in r.missiles:
 			if not m.dead and m.position.distance_to(r.ship.position) < 360.0:
 				danger = true
@@ -2397,6 +2466,20 @@ func _bot_attempt(seed_value: int, orbit_radius: float, invuln: bool) -> Diction
 			# 未发现阶段的偷袭弹不参与脉冲，避免把直射诱导弹一起推走。
 			if not m.dead and not m.sneak and m.position.distance_to(r.ship.position) < 120.0:
 				in_pulse_range = true
+			# 1.6.0：导弹不再按秒脱锁，普通模式也要像玩家一样在导弹贴近时
+			# 侧向让开并点按加力，把它的指向甩开。
+			if not invuln and not m.dead and m.is_locked() and not m.hacked:
+				var rel: Vector2 = r.ship.position - m.position
+				var md := rel.length()
+				if md < 420.0 and md > 1.0:
+					var perp: Vector2 = m.vel.orthogonal()
+					if perp.dot(rel) < 0.0:
+						perp = -perp
+					evade += perp.normalized() * (1.0 - md / 420.0) * 2.0 + rel.normalized() * 0.5
+					if md < 300.0:
+						close_danger = true
+					if md < 260.0:
+						near_missile = true
 		# Keep the bot out of celestial bodies now that gravity pulls much
 		# harder than in the 2 R well.
 		var body_dodge := Vector2.ZERO
@@ -2406,10 +2489,17 @@ func _bot_attempt(seed_value: int, orbit_radius: float, invuln: bool) -> Diction
 				body_dodge += (r.ship.position - b.position).normalized() * (1.0 - maxf(gap, 0.0) / 320.0)
 		if body_dodge.length() > 0.01:
 			input = (input * 0.4 + body_dodge.normalized() * 1.6).normalized()
+		if not invuln:
+			if evade.length() > 0.01:
+				input = (input * 0.25 + evade.normalized() * 1.6).normalized()
+			r.auto_boost = close_danger and r.ship.boost_meter > 0.4
+			if r.skills.size() > 0 and float(r.skills[0]["cd"]) <= 0.0 and near_missile:
+				r.auto_pulse = true
+		else:
+			r.auto_boost = danger and r.ship.boost_meter > 0.4
+			if r.skills.size() > 0 and float(r.skills[0]["cd"]) <= 0.0 and in_pulse_range:
+				r.auto_pulse = true
 		r.auto_input = input
-		r.auto_boost = danger and r.ship.boost_meter > 0.4
-		if r.skills.size() > 0 and float(r.skills[0]["cd"]) <= 0.0 and in_pulse_range:
-			r.auto_pulse = true
 		var hp_before: float = e.hp
 		r.simulate(dt)
 		if e.hp < hp_before:

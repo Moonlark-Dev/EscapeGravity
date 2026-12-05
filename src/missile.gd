@@ -1,9 +1,11 @@
 class_name Missile
 extends Node2D
 ## Enemy ammo. Five flavours share the same node:
-##   normal   150 px/s, 0.525 rad/s, 5 s lock, then flies straight
-##   booster  1.8 s of slow high-turn calibration, then a 340 px/s lance
-##   cluster  splits into 3 unguided frags when its lock timer expires
+##   normal    150 px/s (first attacker's 138), 0.525 rad/s; loses lock when its
+##             heading is more than MISSILE_UNLOCK_ANGLE off the bearing to you
+##   booster   1.8 s of slow high-turn calibration, then a 340 px/s lance
+##   cluster  splits into 3 unguided frags when its lock timer expires or it
+##            loses the bearing
 ##   frag     one of those frags: fast, unguided, 12 damage
 ##   mine     slow unguided mine; pulse can bat it back into its owner
 ## Missiles have no operation assist: celestial gravity always applies.
@@ -141,6 +143,19 @@ func turn_rate() -> float:
 		t *= 1.6
 	return t
 
+## 1.6.0 自动脱锁：把“导弹→目标”的方位和导弹自身航向比一下，夹角超过
+## `MISSILE_UNLOCK_ANGLE` 就说明它已经转不过弯、追不上了。目标由
+## `Run.target_position` 决定（玩家 / 诱饵 / 黑入敌人）；黑入弹不参与这里，
+## 由 `hack_timer` 单独计时。导弹贴着敌人外壳绕飞时也会被自己的航向判出去，
+## 于是脱锁后直线飞行——正好构成“诱导导弹撞外壳”的窗口。
+func _lost_bearing() -> bool:
+	if run == null:
+		return false
+	var to_target: Vector2 = run.target_position(self) - position
+	if to_target.length() < 0.001:
+		return false
+	return absf(wrapf(to_target.angle() - vel.angle(), -PI, PI)) > EG.MISSILE_UNLOCK_ANGLE
+
 func step(delta: float) -> void:
 	_t += delta
 	_age += delta
@@ -154,9 +169,19 @@ func step(delta: float) -> void:
 
 	if not seen and run != null and run.is_on_screen(position):
 		seen = true
-	if locked and seen and not hacked:
-		lock_timer += delta
-		if lock_timer >= EG.MISSILE_LOCK_TIME:
+	if locked and not hacked:
+		if seen:
+			lock_timer += delta
+			if kind == "cluster" and lock_timer >= EG.MISSILE_LOCK_TIME:
+				_split()
+				return
+		# 1.6.0：自动脱锁不再按时间，而是看制导还能不能指向目标。校准期内
+		# 先让炮口/侧向入场的初始角度转回来，避免刚出膛就被判脱锁。
+		# 奇袭弹从屏幕外以切线绕入，进场前不判；其余导弹出膛后就开始判，
+		# 免得锁在敌舰背面的弹一直占着敌人的锁定名额。
+		var armed: bool = lock_timer >= EG.MISSILE_LOCK_ARM_TIME if seen \
+			else (not sneak and _age >= EG.MISSILE_LOCK_ARM_TIME)
+		if armed and _lost_bearing():
 			if kind == "cluster":
 				_split()
 				return
@@ -322,7 +347,8 @@ func _update_booster() -> void:
 			Fx.sparks(run.fx_layer, position, Color(1.0, 0.75, 0.35, 0.9), 10, 180.0)
 			Audio.play("sfx_boost", -14.0)
 
-## 子母分裂弹：锁定倒计时结束时不脱锁平飞，而是分裂成 3 枚扇形微型无锁弹头。
+## 子母分裂弹：锁定倒计时结束（或指向丢失）时不脱锁平飞，而是分裂成 3 枚
+## 扇形微型无锁弹头。
 func _split() -> void:
 	var base := vel.angle()
 	var src = source
