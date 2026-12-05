@@ -552,11 +552,11 @@ func stun(seconds: float) -> void:
 
 ## 结算一次命中。偏导母舰的正面 120° 会把伤害衰减到 20% 且不触发过热，
 ## 舰尾则吃 1.5 倍暴击并进入 4 秒长过热。返回实际结算结果供 HUD/特效使用。
-func apply_hit(amount: float, hit_pos: Vector2) -> Dictionary:
+func apply_hit(amount: float, hit_pos: Vector2, ignore_shield: bool = false) -> Dictionary:
 	var dealt := amount
 	var crit := false
 	var heat := overheat_time
-	if kind == "aegis":
+	if kind == "aegis" and not ignore_shield:
 		var ang: float = (hit_pos - position).angle()
 		var diff: float = absf(wrapf(ang - facing, -PI, PI))
 		if diff <= EG.AEGIS_HALF_ARC:

@@ -873,6 +873,32 @@ def ic_fuel(A):
     A.dot((72, 56), 2.4, C((240, 255, 250), 220))
 
 
+def ic_hijack(A):
+    """骇入协议：被改写的锁定准星 + 反向的导弹 + 电路脉冲。"""
+    c = (64, 64)
+    # broken lock reticle, deliberately off-centre
+    A.arc((70, 58), 34, -55, 40, C(PURPLE, 240), 4.6)
+    A.arc((70, 58), 34, 78, 150, C(PURPLE, 240), 4.6)
+    A.arc((70, 58), 34, 196, 226, C((190, 165, 255), 130), 3.4)
+    # hacked missile: points back at the reticle, engine at the right
+    body = [(40, 62), (74, 62), (92, 68), (74, 74), (40, 74)]
+    A.poly(body, C((218, 200, 255), 255), 2.8, fill=C((38, 20, 74), 235))
+    A.poly([(40, 68), (30, 62), (30, 74)], C((255, 238, 255), 255), 1.6,
+           fill=C((255, 238, 255), 235))
+    A.line([(92, 68), (104, 68)], C(CYAN, 220), 3.4)
+    A.dot((92, 68), 3.4, C((150, 245, 255), 255))
+    # circuit traces on both sides
+    A.line([(22, 88), (42, 88), (48, 82)], C(CYAN, 190), 3.0)
+    A.line([(106, 40), (86, 40), (80, 46)], C(CYAN, 190), 3.0)
+    A.dot((22, 88), 3.0, C((170, 245, 255), 235))
+    A.dot((106, 40), 3.0, C((170, 245, 255), 235))
+    # rewritten-lock crosshair
+    A.line([(70, 84), (70, 92)], C(MAGENTA, 210), 2.8)
+    A.line([(56, 49), (62, 55)], C(MAGENTA, 210), 2.8)
+    A.dot((70, 58), 3.2, C(WHITE, 255))
+    A.circle(c, 12, C(PURPLE, 90), 2.0)
+
+
 def ic_flare(A):
     c = (64, 68)
     for ang in (-150, -30, 90):
@@ -1039,6 +1065,7 @@ def icon_drawings():
         "icon_skill_gravity": (ic_gravity, PURPLE),
         "icon_skill_dash": (ic_dash, CYAN),
         "icon_skill_decoy": (ic_decoy, MAGENTA),
+        "icon_skill_hijack": (ic_hijack, PURPLE),
         "icon_item_fuel": (ic_fuel, MINT),
         "icon_item_flare": (ic_flare, AMBER),
         "icon_item_decoy": (ic_item_decoy, MAGENTA),
@@ -1527,6 +1554,7 @@ MANIFEST_UI = [
     ("btn_skill.png", (160, 160)), ("btn_item.png", (160, 160)),
     ("icon_skill_pulse.png", (128, 128)), ("icon_skill_gravity.png", (128, 128)),
     ("icon_skill_dash.png", (128, 128)), ("icon_skill_decoy.png", (128, 128)),
+    ("icon_skill_hijack.png", (128, 128)),
     ("icon_item_fuel.png", (128, 128)), ("icon_item_flare.png", (128, 128)),
     ("icon_item_decoy.png", (128, 128)), ("icon_item_charge.png", (128, 128)),
     ("icon_item_mine.png", (128, 128)), ("icon_service.png", (128, 128)),

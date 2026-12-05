@@ -12,6 +12,7 @@ var fuel_max := EG.SHIP_FUEL_MAX
 ## 技能只花蓝条；蓝条在战斗中以固定速率缓慢回充，安全区/检查站回满。
 var energy := EG.SHIP_ENERGY_MAX
 var energy_max := EG.SHIP_ENERGY_MAX
+var energy_regen_mult := 1.0           # 蓝条扩容卡：回能速度倍率
 var shield := EG.SHIP_SHIELD_MAX
 var shield_max := EG.SHIP_SHIELD_MAX
 var boost_meter := EG.SHIP_BOOST_MAX
@@ -98,7 +99,7 @@ func step(delta: float, dir: Vector2, want_boost: bool) -> void:
 	invuln = maxf(0.0, invuln - delta)
 	dash_time = maxf(0.0, dash_time - delta)
 	if not dead:
-		energy = minf(energy_max, energy + EG.SHIP_ENERGY_REGEN * delta)
+		energy = minf(energy_max, energy + EG.SHIP_ENERGY_REGEN * energy_regen_mult * delta)
 	var has_input: bool = dir.length() > 0.15 and fuel > 0.0
 	var dir_n := dir.normalized() if has_input else Vector2.ZERO
 	var speed0 := vel.length()

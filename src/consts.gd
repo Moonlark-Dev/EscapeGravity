@@ -198,17 +198,47 @@ const MOD_RELATIVIST_STEP := 50.0    # 每超 50 px/s
 const MOD_RELATIVIST_DMG := 8.0      # 对敌伤害 +8
 const MOD_WAKE_SPEED := 350.0        # 曲率尾流触发速度
 const MOD_WAKE_ABSORB := 520.0       # 物质吸收半径翻倍
+## 冲撞装甲：把“绕行星加速”接到“撞舰”上，再用撞击回盾/回加力槽闭环。
+const MOD_RAM_IMPACT_MIN := 60.0     # 低于此法线速度不触发冲撞伤害
+const MOD_RAM_DMG_BASE := 7.0
+const MOD_RAM_DMG_PER_SPEED := 0.100 # 法线速度每 1 px/s 增加的伤害
+const MOD_RAM_DMG_STACK := 0.45      # 每层额外 +40%
+const MOD_RAM_HEAL := 2.0            # 每次冲撞回盾
+const MOD_RAM_HEAL_STACK := 2.0
+const MOD_RAM_SELF_SCALE := 0.15     # 冲撞时自身撞击伤害倍率
+const MOD_RAM_CD := 0.30
+const MOD_RAM_BOOST_REFUND := 0.18   # 每次冲撞返还的加力槽比例
+## 弹弓再生：环绕行星时回盾/回蓝，构成“绕行—撞击—回血—再绕行”的循环。
+const MOD_SLINGSHOT_SHIELD := 2.0    # 环绕时每秒回盾
+const MOD_SLINGSHOT_ENERGY := 8.0    # 环绕时每秒回蓝
 # B 欺骗劫持流
 const MOD_PROXIMITY_RADIUS := 130.0  # 近炸增幅的擦弹距离
 const MOD_PROXIMITY_HEAL := 1.5
-const MOD_INERTIA_ANGLE := 0.2094    # 12° 辅助微偏转
+## 惯性制导篡改：脱锁弹不再只偏 12°，而是被反向黑入、锁定最近的敌人。
+const MOD_INERTIA_TIME := 2.5        # 基础黑入时长
+const MOD_INERTIA_TIME_STACK := 1.0  # 每层 +1 秒
+const MOD_INERTIA_DMG := 1.15        # 脱锁黑入的伤害倍率
 const MOD_CHAIN_RADIUS := 450.0      # 连锁殉爆半径
+## 信号增幅：被黑入的导弹伤害 + 命中返蓝。
+const MOD_SIGNAL_DMG := 10.0          # 每层对被黑入导弹的伤害加成
+const MOD_SIGNAL_ENERGY := 4.0       # 每次黑入命中返蓝
+## 幽灵锁定：敌方导弹出膛时有概率已被反向黑入。
+const MOD_GHOST_CHANCE := 0.15       # 每层概率
+const MOD_GHOST_TIME := 3.0
 # C 星体台球流
-const MOD_MASS_DRIVER_KNOCK := 320.0 # 脉冲对陨石的轰飞速度
+const MOD_MASS_DRIVER_KNOCK := 340.0 # 脉冲把陨石射向最近敌人的速度
 const MOD_METEOR_KNOCK_DAMAGE := 18.0
 const MOD_TROJAN_SPEED := 560.0
 const MOD_TROJAN_DMG := 15.0
 const MOD_BELT_INTERVAL := 0.5       # 陨石刷新间隔倍率
+## 矢量脉冲：脉冲波及的导弹不再沿切线飞，而是直射最近的敌人。
+const MOD_VECTOR_SPEED := 400.0
+const MOD_VECTOR_DMG := 2.00         # 定向导弹的伤害倍率
+const MOD_VECTOR_DMG_STACK := 0.20
+## 台球反弹：定向/黑入导弹命中后弹向下一个敌人。
+const MOD_RICOCHET_RADIUS := 1200.0
+const MOD_RICOCHET_SCALE := 0.60
+const MOD_RICOCHET_TIME := 1.4
 # D 陷阱阵列流
 const MOD_RESONANCE_SPEED := 1.6     # 共振奇点内的导弹速度倍率
 const MOD_RESONANCE_RADIUS := 420.0
@@ -224,12 +254,30 @@ const FUEL_MAX_CARD_A := 40.0        # 燃料上限卡 +40
 const FUEL_MAX_CARD_B := 80.0        # 燃料上限卡 +80
 const SLOT_WEIGHT_FULL := 11.0       # 背包满时的物品栏扩建权重
 const SLOT_WEIGHT_OPEN := 6.0
+const SHIELD_MAX_CARD := 6.0         # 护盾扩容卡：上限 +4
+const ENERGY_MAX_CARD := 20.0        # 蓝条扩容卡：上限 +20
+const ENERGY_REGEN_CARD := 0.15      # 蓝条扩容卡：回能 +15%
 
 # ---- Skill awakenings (Lv4 branches) ----
 const PULSE_STASIS_RADIUS := 480.0
 const PULSE_STASIS_OVERHEAT := 1.5
 const DASH_AFTERIMAGE_LIFE := 3.0
 const BEACON_MIRROR_LIFE := 0.75     # 镜像双生：两枚信标各 75% 时长
+
+# ---- Hijack skill (deceive school) ----
+## 骇入协议：把范围内的敌方导弹反向锁定到最近的敌人。它改变的是“锁定”，
+## 和脉冲的“给一个方向冲量”是两条不同的解法。
+const HIJACK_CD := 10.0
+const HIJACK_ENERGY := 18.0
+const HIJACK_RADIUS := 520.0
+const HIJACK_RADIUS_LV := 80.0       # 每级 +80
+const HIJACK_LOCK_TIME := 3.5
+const HIJACK_LOCK_TIME_LV := 0.7     # 每级 +0.7 秒
+const HIJACK_DMG_MULT := 1.35
+const HIJACK_DMG_MULT_LV := 0.15     # 每级 +0.15
+const HIJACK_SPEED_MULT := 1.35
+const HIJACK_BROADCAST_RADIUS := 180.0
+const HIJACK_CHAIN_RADIUS := 420.0
 
 # ---- Shop shelves ----
 ## 货架 1 补给位 1~2 代币 / 货架 2 战术道具 3~4 / 货架 3 黑市改装 5~7。

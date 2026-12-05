@@ -22,6 +22,15 @@ var life := 0.0
 var target := "ship"
 var decoy = null
 var source: Node2D = null
+## 被骇入协议/惯性篡改反向黑入后，锁定目标改成最近的敌人。它仍然是同一枚
+## 敌方弹，只是“为玩家打工”；`hacked` 与普通锁定分开记，避免占敌人锁定名额。
+var hacked := false
+var hack_timer := 0.0
+var hack_target: Node2D = null
+var hack_dmg_mult := 1.0
+## 矢量脉冲：只改一次方向、不追踪。命中伤害同样走 hack_dmg_mult。
+var redirected := false
+var ricochet_used := false
 ## 连锁殉爆 / 共振奇点会把脱锁弹吸向某个敌人：不是重新锁定，只是额外转向。
 var chain: Node2D = null
 ## True for a missile launched by an undiscovered attacker.
@@ -119,13 +128,18 @@ func life_limit() -> float:
 			return EG.MISSILE_LIFE
 
 func turn_rate() -> float:
+	var t := EG.MISSILE_TURN
 	match kind:
 		"booster":
-			return EG.BOOSTER_FAST_TURN if _ignited else EG.BOOSTER_SLOW_TURN
+			t = EG.BOOSTER_FAST_TURN if _ignited else EG.BOOSTER_SLOW_TURN
 		"frag", "mine":
-			return 0.0
+			t = 0.0
 		_:
-			return EG.MISSILE_TURN
+			t = EG.MISSILE_TURN
+	# 被反向黑入的弹头换了一套制导：转向更凶，才不会在敌人身后绕圈。
+	if hacked:
+		t *= 1.6
+	return t
 
 func step(delta: float) -> void:
 	_t += delta
@@ -136,10 +150,11 @@ func step(delta: float) -> void:
 		return
 
 	_update_booster()
+	_tick_hack(delta)
 
 	if not seen and run != null and run.is_on_screen(position):
 		seen = true
-	if locked and seen:
+	if locked and seen and not hacked:
 		lock_timer += delta
 		if lock_timer >= EG.MISSILE_LOCK_TIME:
 			if kind == "cluster":
@@ -187,10 +202,39 @@ func step(delta: float) -> void:
 	_trail.emitting = locked or kind == "mine"
 	_glow.modulate.a = (0.45 + 0.15 * sin(_t * 12.0)) if locked else 0.15
 	if _warn != null:
-		_warn.visible = kind != "mine" and kind != "frag"
-		_warn.modulate.a = (0.30 + 0.18 * sin(_t * 9.0)) if locked and seen else 0.0
+		_warn.visible = kind != "mine" and kind != "frag" and not hacked
+		_warn.modulate.a = (0.30 + 0.18 * sin(_t * 9.0)) if locked and seen and not hacked else 0.0
 		_warn.rotation = -angle + _t * 0.6
-	_sprite.modulate = _base_mod if locked else _base_mod.darkened(0.18)
+	if hacked:
+		_sprite.modulate = Color(0.55, 1.0, 0.88, 1.0)
+		_trail.color = Color(0.45, 1.0, 0.8, 0.65)
+	else:
+		_sprite.modulate = _base_mod if locked else _base_mod.darkened(0.18)
+
+## 黑入计时：目标死亡时改锁最近的敌人；时间到就安静地脱锁，不触发
+## on_missile_unlock（那会白送近炸增幅的回盾）。
+func _tick_hack(delta: float) -> void:
+	if not hacked:
+		return
+	hack_timer -= delta
+	if hack_timer <= 0.0:
+		_end_hack()
+		return
+	if hack_target == null or not is_instance_valid(hack_target) or hack_target.dead:
+		var next = run._nearest_enemy(position) if run != null else null
+		if next == null:
+			_end_hack()
+			return
+		hack_target = next
+
+func _end_hack() -> void:
+	hacked = false
+	locked = false
+	lock_timer = 0.0
+	target = "ship"
+	hack_target = null
+	hack_timer = 0.0
+	hack_dmg_mult = 1.0
 
 ## 锁定中的导弹把每艘敌舰的外壳当成实体障碍：如果当前航向在绕飞提前量内
 ## 会擦进外壳，就改朝“绕外壳的切线”转向，返回相对当前航向的转向量；
@@ -203,6 +247,10 @@ func _avoidance_steer(cur: float) -> float:
 	var best_urgency := 0.0
 	for e in run.enemies:
 		if e == null or not is_instance_valid(e) or e.dead:
+			continue
+		# 黑入弹的锁点就是目标敌人：不能把它当“要绕开的外壳”，否则会
+		# 永远贴着外壳绕圈打不进去。
+		if hacked and e == hack_target:
 			continue
 		var rel: Vector2 = position - e.position
 		var dist := rel.length()
@@ -235,6 +283,8 @@ func _resolve_hull_penetration() -> void:
 		return
 	for e in run.enemies:
 		if e == null or not is_instance_valid(e) or e.dead:
+			continue
+		if hacked and e == hack_target:
 			continue
 		var rel: Vector2 = position - e.position
 		var dist := rel.length()
@@ -286,8 +336,17 @@ func _split() -> void:
 func unlock() -> void:
 	if not locked:
 		return
+	var was_hacked: bool = hacked
 	locked = false
 	lock_timer = 0.0
+	if was_hacked:
+		# 黑入弹被脉冲等提前打断：安静脱锁，不触发“脱锁奖励”。
+		hacked = false
+		hack_target = null
+		hack_timer = 0.0
+		hack_dmg_mult = 1.0
+		target = "ship"
+		return
 	if run != null:
 		run.on_missile_unlock(self)
 

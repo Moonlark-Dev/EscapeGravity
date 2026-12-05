@@ -26,6 +26,8 @@ func run_tests() -> void:
 	_test_inventory_and_upgrades()
 	_test_skills()
 	_test_pulse_direction()
+	_test_hijack_build()
+	_test_gravity_cycle()
 	_test_drones()
 	_test_fuel_and_death()
 	_test_spawning()
@@ -45,7 +47,9 @@ func run_tests() -> void:
 	_test_content_smoke()
 	_test_initial_map()
 	var bot := await _test_bot_playability()
-	print("RESULT: %d checks, %d failed  (bot: %s)" % [total, failed, str(bot)])
+	var long := _test_long_run_balance()
+	_test_school_late_dps()
+	print("RESULT: %d checks, %d failed  (bot: %s) (long: %s)" % [total, failed, str(bot), str(long)])
 	await get_tree().process_frame
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -895,6 +899,20 @@ func _test_inventory_and_upgrades() -> void:
 	_check("5 格上限后不再提供物品栏卡", not slot_seen)
 	_check("技能槽满后仍能刷出新技能（带替换标记）", new_skill_seen)
 	_check("物品栏上限 5 / 技能槽 2", EG.ITEM_SLOTS_MAX == 5 and EG.SKILL_SLOTS == 2)
+	# 四张流派改装卡只抽本流派、且 mod_id 真实存在。
+	var school_card_seen := false
+	var school_card_ok := true
+	for i in range(100):
+		for c in Defs.roll_upgrades(r, r.rng):
+			var cid := str(c.get("id", ""))
+			if not cid.begins_with("mod_"):
+				continue
+			school_card_seen = true
+			var sid := str(c.get("mod_id", ""))
+			if not Defs.MODS.has(sid) or str(Defs.MODS[sid]["school"]) != cid.trim_prefix("mod_"):
+				school_card_ok = false
+	_check("流派改装卡只抽本流派真实改装",
+		school_card_seen and school_card_ok)
 	_kill(r)
 
 	# 燃料卡换成了“节能巡航”：进站必满油，回燃料是废卡；油耗折扣才和
@@ -1016,6 +1034,162 @@ func _test_pulse_direction() -> void:
 		Vector2.LEFT.cross(left.vel) > 20.0 and Vector2.LEFT.cross(right.vel) < -20.0,
 		"left=(%.0f, %.0f) right=(%.0f, %.0f)" % [left.vel.x, left.vel.y, right.vel.x, right.vel.y])
 	_kill(r)
+
+func _test_hijack_build() -> void:
+	var r := _new_run(112)
+	_clear_arena(r)
+	r.galaxy.bodies.clear()
+	r.ship.position = Vector2.ZERO
+	r.ship.vel = Vector2.ZERO
+	r.skills = [{"id": "hijack", "level": 3, "cd": 0.0}]
+	r.ship.energy = 100.0
+	var e := _make_attacker_at(r, Vector2(0, 900), "turret", 1)
+	e.reveal(true)
+	e.speed_in = 0.0
+	e.speed_out = 0.0
+	e.fire_timer = 999.0
+	var m = r.spawn_enemy_missile(e, Vector2(80, 0), 0.0)
+	m.locked = true
+	m.vel = Vector2(150, 0)
+	var hp0: float = e.max_hp
+	r.cast_skill(0)
+	_check("骇入协议改变导弹锁定目标为最近敌人",
+		m.hacked and m.is_locked() and m.hack_target == e, "target=%s" % str(m.hack_target))
+	_check("被黑入的导弹不再占用敌人 3 枚锁定名额", r.locked_missile_count() == 0)
+	_step(r, 4.0)
+	_check("黑入导弹追踪并击中敌人", e.hp < hp0, "hp=%.1f/%.1f" % [e.hp, e.max_hp])
+
+	# 黑入时间到后安静脱锁，不触发近炸回盾。
+	var r2 := _new_run(113)
+	_clear_arena(r2)
+	r2.galaxy.bodies.clear()
+	r2.skills = [{"id": "hijack", "level": 1, "cd": 0.0}]
+	r2.ship.energy = 100.0
+	var e2 := _make_attacker_at(r2, Vector2(3000, 0), "turret", 1)
+	e2.reveal(true)
+	e2.speed_in = 0.0
+	e2.speed_out = 0.0
+	e2.fire_timer = 999.0
+	var m2 = r2.spawn_enemy_missile(e2, Vector2(100, 0), 0.0)
+	m2.locked = true
+	r2.cast_skill(0)
+	_check("骇入协议把敌方导弹转成友军", m2.hacked, "hacked=%s" % str(m2.hacked))
+	r2.hijack_missile(m2, e2, 0.2, 1.0)
+	_step(r2, 0.5)
+	_check("黑入到期后导弹脱锁且不触发脱锁奖励",
+		not m2.hacked and not m2.is_locked(), "hacked=%s locked=%s" % [str(m2.hacked), str(m2.is_locked())])
+
+	# 矢量脉冲：不追踪，但把导弹重新定向到最近敌人。
+	var r3 := _new_run(114)
+	_clear_arena(r3)
+	r3.galaxy.bodies.clear()
+	r3.ship.position = Vector2.ZERO
+	r3.ship.vel = Vector2.ZERO
+	r3.skills = [{"id": "pulse", "level": 1, "cd": 0.0}]
+	r3.ship.energy = 100.0
+	r3.add_mod("vector_pulse")
+	var e3 := _make_attacker_at(r3, Vector2(0, -600), "turret", 1)
+	e3.reveal(true)
+	e3.speed_in = 0.0
+	e3.speed_out = 0.0
+	e3.fire_timer = 999.0
+	var m3 = r3.spawn_enemy_missile(e3, Vector2(100, 0), 0.0)
+	m3.locked = true
+	var hp3: float = e3.max_hp
+	r3.cast_skill(0)
+	_check("矢量脉冲把导弹改成直射最近敌人",
+		m3.redirected and not m3.is_locked()
+		and m3.vel.normalized().dot((e3.position - m3.position).normalized()) > 0.95,
+		"v=(%.0f, %.0f)" % [m3.vel.x, m3.vel.y])
+	_step(r3, 3.0)
+	_check("定向脉冲弹命中敌人", e3.hp < hp3, "hp=%.1f/%.1f" % [e3.hp, e3.max_hp])
+
+	# 幽灵锁定：出膛概率黑入（这里直接验证 helper 的伤害口径）。
+	var r4 := _new_run(115)
+	_clear_arena(r4)
+	r4.galaxy.bodies.clear()
+	r4.ship.position = Vector2.ZERO
+	var e4 := _make_attacker_at(r4, Vector2(0, 3000), "turret", 1)
+	e4.reveal(true)
+	r4.add_mod("signal_amp")
+	var m4 = r4.spawn_enemy_missile(e4, Vector2(100, 0), 0.0)
+	m4.locked = true
+	r4.hijack_missile(m4, e4, 3.0, 1.5)
+	r4.ship.energy = 10.0
+	r4.on_hacked_hit(m4)
+	_check("信号增幅：黑入命中返蓝", absf(r4.ship.energy - (10.0 + EG.MOD_SIGNAL_ENERGY)) < 0.01,
+		"energy=%.1f" % r4.ship.energy)
+	_kill(r)
+	_kill(r2)
+	_kill(r3)
+	_kill(r4)
+
+func _test_gravity_cycle() -> void:
+	var r := _new_run(116)
+	_clear_arena(r)
+	r.galaxy.bodies.clear()
+	r.ship.position = Vector2.ZERO
+	r.ship.vel = Vector2.ZERO
+	var e := _make_attacker_at(r, Vector2(600, 0), "turret", 1)
+	e.reveal(true)
+	e.speed_in = 0.0
+	e.speed_out = 0.0
+	e.fire_timer = 999.0
+	# 冲撞伤害只跟法线速度走，且没有改装时不存在“船体直接攻击”。
+	_check("没有冲撞装甲时船体不伤敌", absf(r.ram_damage(500.0)) < 0.001)
+	r.add_mod("ram_plating")
+	_check("冲撞装甲按法线速度给伤害", r.ram_damage(500.0) > 20.0,
+		"ram=%.1f" % r.ram_damage(500.0))
+	var hp0: float = e.hp
+	r.ship.shield = 10.0
+	r.ship.boost_meter = 0.0
+	r.ship.position = e.position + Vector2(-(e.radius + r.ship.R - 8.0), 0)
+	r.ship.vel = Vector2(500, 0)
+	r._resolve_collisions()
+	_check("冲撞命中掉敌人血并回盾",
+		e.hp < hp0 and r.ship.shield > 9.0,
+		"hp=%.1f shield=%.2f" % [e.hp, r.ship.shield])
+	_check("冲撞后返还加力槽", r.ship.boost_meter > 0.0)
+
+	# 弹弓再生：绕行星辅助时回盾回蓝。
+	var r2 := _new_run(117)
+	_clear_arena(r2)
+	r2.galaxy.bodies.clear()
+	r2.ship.shield = 10.0
+	r2.ship.energy = 50.0
+	r2.add_mod("slingshot_core")
+	r2.orbit_assist = true
+	r2._update_mods(1.0)
+	_check("弹弓再生：环绕时每秒回 2 盾、8 蓝",
+		absf(r2.ship.shield - 12.0) < 0.01 and absf(r2.ship.energy - 58.0) < 0.01,
+		"shield=%.2f energy=%.1f" % [r2.ship.shield, r2.ship.energy])
+	r2.orbit_assist = false
+
+	# 流派出卡：四张改装卡只会抽出对应流派，绝不满池乱给。
+	var got := {"gravity": 0, "deceive": 0, "billiard": 0, "trap": 0}
+	for school in got.keys():
+		var mid: String = r2.roll_mod_in_school(str(school), r2.rng)
+		if Defs.MODS.has(mid) and str(Defs.MODS[mid]["school"]) == str(school):
+			got[school] = 1
+	_check("四流派改装卡只抽本流派改装",
+		int(got["gravity"]) + int(got["deceive"]) + int(got["billiard"]) + int(got["trap"]) == 4,
+		str(got))
+	_check("新技能骇入协议有两条觉醒分支", Defs.awaken_branches("hijack").size() == 2)
+	# 新成长卡：护盾/蓝条扩容与四张流派出卡。
+	var sm: float = r2.ship.shield_max
+	var em: float = r2.ship.energy_max
+	r2._apply_upgrade({"id": "shield_max"})
+	r2._apply_upgrade({"id": "energy_max"})
+	_check("护盾扩容卡 +6 上限", absf(r2.ship.shield_max - (sm + EG.SHIELD_MAX_CARD)) < 0.01,
+		"max=%.1f" % r2.ship.shield_max)
+	_check("蓝条扩容卡 +20 上限并提高回能",
+		absf(r2.ship.energy_max - (em + EG.ENERGY_MAX_CARD)) < 0.01 and r2.ship.energy_regen_mult > 1.0)
+	_check("升级池含护盾/蓝条扩容与四张流派改装卡",
+		Defs.UPGRADES.has("shield_max") and Defs.UPGRADES.has("energy_max")
+		and Defs.UPGRADES.has("mod_gravity") and Defs.UPGRADES.has("mod_deceive")
+		and Defs.UPGRADES.has("mod_billiard") and Defs.UPGRADES.has("mod_trap"))
+	_kill(r)
+	_kill(r2)
 
 func _test_drones() -> void:
 	var r := _new_run(120)
@@ -1889,8 +2063,9 @@ func _test_core_mods() -> void:
 	im.locked = true
 	im.vel = Vector2(150, 0)
 	im.unlock()
-	_check("惯性制导篡改把脱锁弹朝敌人微偏 12°",
-		absf(rad_to_deg(im.vel.angle()) - 12.0) < 0.5, "ang=%.2f" % rad_to_deg(im.vel.angle()))
+	_check("惯性制导篡改把脱锁弹反向黑入并锁定最近敌人",
+		im.hacked and im.is_locked() and im.hack_target == e,
+		"hacked=%s target=%s" % [str(im.hacked), str(im.hack_target)])
 
 	var r2 := _new_run(161)
 	_clear_arena(r2)
@@ -2245,3 +2420,270 @@ func _bot_attempt(seed_value: int, orbit_radius: float, invuln: bool) -> Diction
 	print("  bot seed=%d orbit=%.0f invuln=%s -> hp=%.0f hits=%d t=%.1fs state=%d dmg=%s" % [seed_value, orbit_radius, str(invuln), e.hp if not e.dead else 0.0, hits, t, end_state, r.last_damage_source])
 	_kill(r)
 	return {"seed": seed_value, "orbit": orbit_radius, "invuln": invuln, "killed": killed, "hits": hits, "time": t, "state": end_state}
+
+## 30 敌人长局：同一套机器人分别用“不升级”“三套成型流派”跑同一批种子。
+## 关注的是终点（深度 26~30）而不是单场：无升级应当打不动/被打崩，成型
+## 流派应当明显更快、掉盾更少。每场开始都回满护盾/蓝条，避免把上一场的
+## 残血带进下一场，比较的是“这一场怎么打”。
+func _test_long_run_balance() -> Dictionary:
+	var specs: Array = [
+		{"name": "无升级", "shield": 20.0, "energy": 100.0,
+			"mods": {}, "skills": [{"id": "pulse", "level": 1, "cd": 0.0}]},
+		{"name": "欺骗劫持", "shield": 100.0, "energy": 140.0,
+			"mods": {"inertia_hack": 3, "signal_amp": 3, "ghost_lock": 3},
+			"skills": [{"id": "hijack", "level": 4, "cd": 0.0, "awaken": "hijack_chain"},
+				{"id": "pulse", "level": 3, "cd": 0.0}]},
+	]
+	var results: Array = []
+	for spec in specs:
+		results.append(_bot_long_run(20251205, spec))
+	var base: Dictionary = results[0]
+	var best: Dictionary = results[1]
+	for i in range(1, results.size()):
+		if int(results[i]["kills"]) > int(best["kills"]) \
+				or (int(results[i]["kills"]) == int(best["kills"]) and float(results[i]["late_time"]) < float(best["late_time"])):
+			best = results[i]
+	_check("长局机器人有流派能击败 30 个敌人", int(best["kills"]) >= 30,
+		"kills=%d" % int(best["kills"]))
+	_check("无升级机器人末段明显更慢/更惨",
+		int(base["kills"]) < 30 or float(base["late_time"]) > float(best["late_time"]) * 1.35
+		or float(base["late_damage"]) > float(best["late_damage"]) * 1.8,
+		"base k=%d t=%.1f dmg=%.1f | best k=%d t=%.1f dmg=%.1f" % [
+			int(base["kills"]), float(base["late_time"]), float(base["late_damage"]),
+			int(best["kills"]), float(best["late_time"]), float(best["late_damage"])])
+	_check("无升级在长局里被拖死/打不动（kills <= 5）", int(base["kills"]) <= 5,
+		"kills=%d death_depth=%d" % [int(base["kills"]), int(base["death_depth"])])
+	return {"results": results}
+
+func _apply_bot_build(r: Run, spec: Dictionary) -> void:
+	r.ship.shield_max = float(spec["shield"])
+	r.ship.shield = r.ship.shield_max
+	r.ship.energy_max = float(spec["energy"])
+	r.ship.energy = r.ship.energy_max
+	r.skills = (spec["skills"] as Array).duplicate(true)
+	for id in (spec["mods"] as Dictionary).keys():
+		for _i in range(int(spec["mods"][id])):
+			r.add_mod(str(id))
+
+## 单场深度 30 靶场：不刷新小怪、不让靶子开火，只比较“同一艘船用不同流派
+## 在 30 秒内能不能打穿最后一段血条”。它补足长局机器人对敌人类型/走位
+## 的运气成分，专门看最后一段的输出是否成型。
+func _test_school_late_dps() -> void:
+	var specs: Array = [
+		{"name": "无升级", "shield": 20.0, "energy": 100.0,
+			"mods": {}, "skills": [{"id": "pulse", "level": 1, "cd": 0.0}]},
+		{"name": "脉冲台球", "shield": 120.0, "energy": 160.0,
+			"mods": {"vector_pulse": 3, "mass_driver": 3, "ricochet": 3, "recycle_reactor": 3},
+			"skills": [{"id": "pulse", "level": 3, "cd": 0.0},
+				{"id": "anchor", "level": 1, "cd": 0.0}]},
+		{"name": "引力冲撞", "shield": 140.0, "energy": 140.0,
+			"mods": {"ram_plating": 3, "slingshot_core": 3, "gravity_turbine": 3, "relativist": 3},
+			"skills": [{"id": "dash", "level": 3, "cd": 0.0},
+				{"id": "pulse", "level": 1, "cd": 0.0}]},
+	]
+	for i in range(specs.size()):
+		var r := _new_run(3100 + i)
+		r.no_stream = true
+		r.galaxy.bodies.clear()
+		r.route = null
+		_apply_bot_build(r, specs[i])
+		r.depth = 30
+		# 靶场只测输出：护盾拉满、靶子照常开火，否则脉冲流没有可定向的导弹。
+		r.ship.shield_max = 1000.0
+		r.ship.shield = 1000.0
+		var e := _make_attacker_at(r, Vector2(900, 0), "turret", 30)
+		e.reveal(true)
+		e.speed_in = 0.0
+		e.speed_out = 0.0
+		e.fire_timer = 1.0
+		r.ship.position = Vector2.ZERO
+		r.ship.vel = Vector2.ZERO
+		var fight := _bot_long_fight(r, specs[i], 1.0 / 30.0, 30.0)
+		var killed: bool = e.dead or e.hp <= 0.0
+		if i == 0:
+			_check("无升级 30 秒打不穿深度 30 的靶子", not killed,
+				"hp=%.0f time=%.1f" % [e.hp, float(fight["time"])])
+		else:
+			_check("%s 能打穿深度 30 的靶子" % str(specs[i]["name"]), killed,
+				"hp=%.0f time=%.1f" % [e.hp, float(fight["time"])])
+		_kill(r)
+
+func _bot_long_run(seed_value: int, spec: Dictionary) -> Dictionary:
+	var r := _new_run(seed_value)
+	r.no_stream = true
+	r.galaxy.bodies.clear()
+	r.route = null
+	r.ship.position = Vector2.ZERO
+	r.ship.vel = Vector2.ZERO
+	_apply_bot_build(r, spec)
+	var late_time := 0.0
+	var late_damage := 0.0
+	var late_n := 0
+	var total_time := 0.0
+	var total_damage := 0.0
+	var death_depth := 0
+	var dt30 := 1.0 / 30.0
+	var depth := 1
+	while depth <= 30 and r.state == Run.State.PLAYING:
+		_clear_arena(r)
+		r.pending_safe_refresh = false
+		r.pending_shop_refresh = false
+		r.depth = depth
+		r.ship.position = Vector2.ZERO
+		r.ship.vel = Vector2.ZERO
+		r.ship.fuel = r.ship.fuel_max
+		r.ship.energy = r.ship.energy_max
+		r.ship.boost_full()
+		r.ship.shield = r.ship.shield_max
+		r.spawn_enemy()
+		if r.current_enemy == null:
+			break
+		var e: Enemy = r.current_enemy
+		var bearing := r.rng.randf() * TAU
+		e.position = r.ship.position + Vector2.RIGHT.rotated(bearing) * 900.0
+		e.reveal(true)
+		e.hunting = true
+		if e.twin != null and is_instance_valid(e.twin):
+			e.pair_center = e.position
+			e.pair_angle = bearing
+			e.twin.position = e.position + Vector2.RIGHT.rotated(bearing) * (EG.PYLON_GAP * 0.5)
+			e.twin.reveal(true)
+			e.twin.hunting = true
+		var fight := _bot_long_fight(r, spec, dt30)
+		total_time += float(fight["time"])
+		total_damage += float(fight["damage"])
+		if depth >= 26:
+			late_time += float(fight["time"])
+			late_damage += float(fight["damage"])
+			late_n += 1
+		if r.state == Run.State.DEAD:
+			death_depth = depth
+			break
+		if int(fight["kills"]) <= 0:
+			# 超时：视为被敌人拖住，直接结束这一条构建。
+			death_depth = depth
+			break
+		depth += 1
+	var kills: int = r.kills
+	var out := {
+		"name": str(spec["name"]), "kills": kills, "death_depth": death_depth,
+		"total_time": total_time, "total_damage": total_damage,
+		"late_time": late_time / maxf(1.0, float(late_n)),
+		"late_damage": late_damage / maxf(1.0, float(late_n)),
+	}
+	print("  long %s -> kills=%d death_depth=%d t=%.1f dmg=%.1f late_t=%.1f late_dmg=%.1f" % [
+		str(out["name"]), kills, death_depth, total_time, total_damage,
+		float(out["late_time"]), float(out["late_damage"])])
+	_kill(r)
+	return out
+
+func _bot_long_fight(r: Run, spec: Dictionary, sdt: float, limit: float = 35.0) -> Dictionary:
+	var t := 0.0
+	var damage := 0.0
+	var last_shield: float = r.ship.shield
+	var orbit_angle := r.rng.randf() * TAU
+	var dive_t := 0.0
+	var dive_cd := 1.5
+	var evade_t := 0.0
+	var kills_before: int = r.kills
+	var is_ram: bool = (spec["mods"] as Dictionary).has("ram_plating")
+	while t < limit and r.state == Run.State.PLAYING and r.current_enemy != null:
+		var e: Enemy = r.current_enemy
+		if e == null or e.dead:
+			break
+		var to_e: Vector2 = e.position - r.ship.position
+		var dist: float = to_e.length()
+		orbit_angle += 0.52 * sdt
+		# 偏导母舰正面有盾：贴近一点、开着加力绕，才可能抢到舰尾。
+		var chase_rear: bool = e.kind == "aegis" and (is_ram or (spec["mods"] as Dictionary).has("vector_pulse"))
+		var orbit_radius: float = 1200.0 if e.kind == "singularity" else (460.0 if chase_rear else 720.0)
+		var orbit_target: Vector2 = e.position + Vector2.RIGHT.rotated(orbit_angle) * orbit_radius
+		# 偏导母舰要绕到舰尾再打：正面 120° 护盾会把伤害压到 20%。
+		var behind: bool = e.kind != "aegis" or absf(wrapf((r.ship.position - e.position).angle() - (e.facing + PI), -PI, PI)) < 0.75
+		var to_target: Vector2 = orbit_target - r.ship.position
+		var want_speed: float = clampf(to_target.length() * 2.2, 0.0, EG.SHIP_MAX_SPEED)
+		var want_vel: Vector2 = to_target.normalized() * want_speed
+		var input: Vector2 = want_vel - r.ship.vel
+		if input.length() < 0.5:
+			input = to_target
+		input = input.normalized()
+		if dist < e.radius + 90.0:
+			input = (r.ship.position - e.position).normalized()
+		var boost: bool = e.kind == "aegis"
+		var danger := false
+		var close_danger := false
+		var in_pulse := false
+		var in_hijack := 0
+		var in_redirect := 0
+		for m in r.missiles:
+			if m.dead:
+				continue
+			var md: float = m.position.distance_to(r.ship.position)
+			if md < 420.0 and m.is_locked() and not m.hacked:
+				danger = true
+			if md < 280.0 and m.is_locked() and not m.hacked:
+				close_danger = true
+			if md < 120.0 and not m.hacked:
+				in_pulse = true
+			if md < 680.0 and not m.hacked and m.kind != "mine" and m.kind != "frag":
+				in_hijack += 1
+			if md < 340.0 and not m.hacked:
+				in_redirect += 1
+		# 引力阱舰虹吸时往外拉，避免被拖进 820px 吸引圈吃满三连齐射。
+		if e.kind == "singularity" and e.siphon:
+			input = ((r.ship.position - e.position).normalized() + input * 0.2).normalized()
+			boost = true
+		# 导弹贴脸时侧向闪避，不要笔直绕圈等弹。
+		if close_danger:
+			evade_t = 0.45
+		if evade_t > 0.0:
+			evade_t -= sdt
+			var escape := Vector2.ZERO
+			for m in r.missiles:
+				if m.dead or not m.is_locked() or m.hacked:
+					continue
+				var rel: Vector2 = r.ship.position - m.position
+				if rel.length() < 320.0 and rel.length() > 1.0:
+					var perp: Vector2 = m.vel.orthogonal()
+					if perp.dot(rel) < 0.0:
+						perp = -perp
+					escape += perp.normalized() + rel.normalized() * 0.6
+			if escape.length() > 0.01:
+				input = (input * 0.3 + escape.normalized()).normalized()
+			boost = true
+		# 引力冲撞：周期性俯冲撞舰，撞完再拉开距离。
+		if is_ram:
+			dive_cd -= sdt
+			if dive_cd <= 0.0 and evade_t <= 0.0 and dist > e.radius + r.ship.R + 90.0:
+				dive_t = 1.5
+				dive_cd = 3.0
+			if dive_t > 0.0:
+				dive_t -= sdt
+				input = to_e.normalized()
+				boost = true
+			elif dist < e.radius + r.ship.R + 70.0:
+				input = (r.ship.position - e.position).normalized()
+		r.auto_input = input
+		r.auto_boost = boost
+		# 主动技能：骇入优先，脉冲用于制造近炸/定向。
+		for i in range(r.skills.size()):
+			var s: Dictionary = r.skills[i]
+			if float(s["cd"]) > 0.0:
+				continue
+			var sid := str(s["id"])
+			var cost: float = float(Defs.SKILLS[sid]["energy"])
+			if r.ship.energy < cost:
+				continue
+			if sid == "hijack" and in_hijack >= 1 and behind:
+				r.cast_skill(i)
+			elif sid == "pulse" and (in_pulse or (spec["mods"] as Dictionary).has("vector_pulse") and in_redirect >= 1):
+				r.cast_skill(i)
+			elif sid == "dash" and dive_t > 0.0:
+				r.cast_skill(i)
+		r.simulate(sdt)
+		t += sdt
+		var now: float = r.ship.shield
+		if now < last_shield:
+			damage += last_shield - now
+		last_shield = now
+	return {"time": t, "damage": damage, "kills": r.kills - kills_before}

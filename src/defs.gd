@@ -96,9 +96,19 @@ const SKILLS := {
 			"信标持续 10 秒",
 		],
 	},
+	"hijack": {
+		"name": "骇入协议", "icon": "skill_hijack", "color": Color("c084fc"),
+		"cd": EG.HIJACK_CD, "energy": EG.HIJACK_ENERGY,
+		"desc": "黑入范围内的敌方导弹：把锁定目标改为最近的敌人，持续 3.5 秒；被黑入的导弹伤害提高。",
+		"levels": [
+			"半径 520，持续 3.5 秒，伤害 ×1.35",
+			"半径 600，持续 4.2 秒，伤害 ×1.50",
+			"半径 680，持续 4.9 秒，伤害 ×1.65",
+		],
+	},
 }
 
-const SKILL_ORDER := ["pulse", "anchor", "dash", "beacon"]
+const SKILL_ORDER := ["pulse", "anchor", "dash", "beacon", "hijack"]
 
 ## 超载觉醒：技能 Lv3 之后才会进入升级池，二选一（或若干）分支。
 const AWAKENINGS := {
@@ -122,9 +132,18 @@ const AWAKENINGS := {
 		"skill": "beacon", "name": "镜像双生", "rarity": "epic",
 		"desc": "诱饵信标一次投放两枚（机身前后各一），诱饵数量翻倍。",
 	},
+	"hijack_broadcast": {
+		"skill": "hijack", "name": "广播劫持", "rarity": "legend",
+		"desc": "骇入半径 +180；范围内所有自杀无人机也被反向骇入，以 560 px/s 撞向最近的敌人。",
+	},
+	"hijack_chain": {
+		"skill": "hijack", "name": "链式协议", "rarity": "epic",
+		"desc": "被黑入的导弹命中敌人时，把 420px 内的其他敌方导弹一并黑入。",
+	},
 }
 
-const AWAKEN_ORDER := ["pulse_fan", "pulse_stasis", "dash_afterimage", "anchor_bipolar", "beacon_mirror"]
+const AWAKEN_ORDER := ["pulse_fan", "pulse_stasis", "dash_afterimage", "anchor_bipolar", "beacon_mirror",
+	"hijack_broadcast", "hijack_chain"]
 
 ## 四大流派的核心改装（永久被动，单局可叠层）。
 const MOD_SCHOOLS := {
@@ -147,21 +166,37 @@ const MODS := {
 		"name": "曲率尾流", "school": "gravity", "rarity": "rare",
 		"desc": "飞船速度高于 350 时，物质吸收半径翻倍至 520，撞飞陨石的速度翻倍。",
 	},
+	"ram_plating": {
+		"name": "冲撞装甲", "school": "gravity", "rarity": "epic",
+		"desc": "高速撞击敌舰时按法线速度造成伤害并回 2 护盾（每层 +2）；自身撞击伤害降至 15%，冲撞返还加力槽并短暂无敌。",
+	},
+	"slingshot_core": {
+		"name": "弹弓再生", "school": "gravity", "rarity": "rare",
+		"desc": "被行星引力辅助环绕、或速度高于 350 时，每秒恢复 2 护盾与 8 点蓝条；绕行、撞击、回血形成循环。",
+	},
 	"proximity_charge": {
 		"name": "近炸增幅", "school": "deceive", "rarity": "epic",
 		"desc": "锁定中的导弹在 130px 内脱锁时，弹体伤害翻倍并恢复 1.5 护盾。",
 	},
 	"inertia_hack": {
 		"name": "惯性制导篡改", "school": "deceive", "rarity": "rare",
-		"desc": "所有脱锁的导弹瞬间向最近的主敌人方向自动微偏 12°。",
+		"desc": "所有脱锁的敌方导弹立即被反向黑入，锁定最近的敌人 2.5 秒（每层 +1 秒），伤害 ×1.15。",
 	},
 	"chain_detonation": {
 		"name": "连锁殉爆", "school": "deceive", "rarity": "epic",
 		"desc": "导弹命中敌人触发过热时，450px 内的其他导弹立刻脱锁并被吸向该敌人。",
 	},
+	"signal_amp": {
+		"name": "信号增幅", "school": "deceive", "rarity": "epic",
+		"desc": "被黑入的导弹伤害 +10；每次黑入导弹命中敌人返还 4 点蓝条并回 1 护盾。",
+	},
+	"ghost_lock": {
+		"name": "幽灵锁定", "school": "deceive", "rarity": "legend",
+		"desc": "敌方导弹出膛时每层有 15% 概率已被反向黑入，直接锁定最近的敌人 3 秒。",
+	},
 	"mass_driver": {
 		"name": "质量投射器", "school": "billiard", "rarity": "epic",
-		"desc": "脉冲也能把范围内的陨石高速轰飞；被撞飞/轰飞的陨石对敌伤害从 5 提升到 18。",
+		"desc": "脉冲把范围内的陨石以 340 px/s 射向最近的敌人；被撞飞/轰飞的陨石对敌伤害从 5 提升到 18。",
 	},
 	"trojan": {
 		"name": "木马协议", "school": "billiard", "rarity": "epic",
@@ -170,6 +205,14 @@ const MODS := {
 	"gravity_belt": {
 		"name": "引力碎星带", "school": "billiard", "rarity": "rare",
 		"desc": "场上陨石刷新频率翻倍；玩家撞陨石不再掉护盾、也不再减速。",
+	},
+	"vector_pulse": {
+		"name": "矢量脉冲", "school": "billiard", "rarity": "epic",
+		"desc": "脉冲波及的导弹被重新定向：以 400 px/s 直射最近的敌人，命中伤害 ×2.0（每层再 +20%）并回盾回蓝。",
+	},
+	"ricochet": {
+		"name": "台球反弹", "school": "billiard", "rarity": "legend",
+		"desc": "被脉冲定向或被黑入的导弹命中敌人后，以 60% 伤害弹向 1200px 内下一个敌人（每枚一次）。",
 	},
 	"resonance": {
 		"name": "共振奇点", "school": "trap", "rarity": "legend",
@@ -186,15 +229,17 @@ const MODS := {
 }
 
 const MOD_ORDER := [
-	"gravity_turbine", "relativist", "curvature_wake",
-	"proximity_charge", "inertia_hack", "chain_detonation",
-	"mass_driver", "trojan", "gravity_belt",
+	"gravity_turbine", "relativist", "curvature_wake", "ram_plating", "slingshot_core",
+	"proximity_charge", "inertia_hack", "chain_detonation", "signal_amp", "ghost_lock",
+	"mass_driver", "trojan", "gravity_belt", "vector_pulse", "ricochet",
 	"resonance", "recycle_reactor", "battlefield_ready",
 ]
 
 const UPGRADES := {
 	"repair_25": {"title": "应急修复", "desc": "恢复 25% 护盾。", "rarity": "common", "icon": "icon_shield"},
 	"repair_full": {"title": "护盾重构", "desc": "把护盾完全充满。", "rarity": "rare", "icon": "icon_shield"},
+	"shield_max": {"title": "护盾扩容", "desc": "护盾上限 +6，并立刻恢复 6 点护盾。", "rarity": "rare", "icon": "icon_shield"},
+	"energy_max": {"title": "蓝条扩容", "desc": "蓝条上限 +20，回能速度 +15%。", "rarity": "common", "icon": "icon_energy"},
 	"eco_cruise": {"title": "节能巡航", "desc": "引擎推进油耗降低 12%（最多叠到 5 折）；技能改用蓝条，不受影响。", "rarity": "common", "icon": "icon_fuel"},
 	"fuel_max_10": {"title": "燃料罐扩容", "desc": "燃料上限 +40（同时补满）。", "rarity": "common", "icon": "icon_fuel"},
 	"fuel_max_20": {"title": "副油箱", "desc": "燃料上限 +80（同时补满）。", "rarity": "rare", "icon": "icon_fuel"},
@@ -207,7 +252,10 @@ const UPGRADES := {
 	"item": {"title": "获得道具", "desc": "随机获得一件道具（物品栏满时需要丢弃一件）。", "rarity": "rare", "icon": "icon_inventory"},
 	"skill_new": {"title": "新技能", "desc": "解锁一个技能；技能槽已满时可替换一个已有技能。", "rarity": "rare", "icon": "icon_skill"},
 	"skill_up": {"title": "技能强化", "desc": "强化一个已拥有的技能。", "rarity": "common", "icon": "icon_skill"},
-	"mod_card": {"title": "核心改装", "desc": "获得一张永久被动改装芯片。", "rarity": "epic", "icon": "icon_mod_gravity"},
+	"mod_gravity": {"title": "引力改装", "desc": "获得一张引力弹弓流改装芯片。", "rarity": "epic", "icon": "icon_mod_gravity"},
+	"mod_deceive": {"title": "劫持改装", "desc": "获得一张欺骗劫持流改装芯片。", "rarity": "epic", "icon": "icon_mod_deceive"},
+	"mod_billiard": {"title": "台球改装", "desc": "获得一张星体台球流改装芯片。", "rarity": "epic", "icon": "icon_mod_billiard"},
+	"mod_trap": {"title": "陷阱改装", "desc": "获得一张陷阱阵列流改装芯片。", "rarity": "epic", "icon": "icon_mod_trap"},
 	"skill_awaken": {"title": "超载觉醒", "desc": "让一个 Lv3 技能觉醒新的形态。", "rarity": "legend", "icon": "icon_awaken"},
 }
 
@@ -237,6 +285,9 @@ static func roll_upgrades(run, rng: RandomNumberGenerator) -> Array:
 	var weights := {}
 	weights["repair_25"] = 12.0 if run.ship.shield < run.ship.shield_max * 0.98 else 2.0
 	weights["repair_full"] = 5.0 if run.ship.shield < run.ship.shield_max * 0.9 else 0.8
+	# 深层一发导弹 25 伤，20 点基础护盾必须靠扩容卡成长，否则后期只有“零失误”。
+	weights["shield_max"] = 8.0
+	weights["energy_max"] = 7.0 if run.ship.energy_max < 200.0 else 3.0
 	# 节能巡航取代了“恢复 25% 燃料”：进站必满油，燃料卡是废卡；油耗折扣
 	# 才是真正和 500 基础池挂钩的续航强化，叠到 5 折为止。
 	weights["eco_cruise"] = 11.0 if run.ship.fuel_cost_mult > EG.ECO_CRUISE_MIN + 0.001 else 0.0
@@ -256,7 +307,10 @@ static func roll_upgrades(run, rng: RandomNumberGenerator) -> Array:
 	# 技能槽满时仍能刷出新技能卡，选中后走替换流程（继承原槽一半等级）。
 	weights["skill_new"] = 10.0 if run.unowned_skills().size() > 0 else 0.0
 	weights["skill_up"] = 12.0 if run.upgradable_skills().size() > 0 else 0.0
-	weights["mod_card"] = 9.0 if not run.all_mods_maxed() else 0.0
+	# 四个流派各自一张改装卡：抽到哪个流派由玩家自己决定，而不是全池随机。
+	for school in MOD_SCHOOLS.keys():
+		# 只出“该流派还有没满层的改装”，四张卡都满时权重归零。
+		weights["mod_" + str(school)] = 8.0 if run.school_has_unmaxed(str(school)) else 0.0
 	weights["skill_awaken"] = 10.0 if run.awakenable_skills().size() > 0 else 0.0
 
 	var picked: Array = []
@@ -307,15 +361,17 @@ static func roll_upgrades(run, rng: RandomNumberGenerator) -> Array:
 			card["skill_id"] = sid2
 			card["title"] = "强化技能：" + SKILLS[sid2]["name"]
 			card["desc"] = "技能等级 +1。"
-		elif chosen == "mod_card":
-			var mid: String = run.roll_mod(rng)
-			var mod: Dictionary = MODS[mid]
-			var school: Dictionary = MOD_SCHOOLS[mod["school"]]
-			card["mod_id"] = mid
-			card["title"] = "改装：" + mod["name"]
-			card["desc"] = "【%s】%s" % [school["name"], mod["desc"]]
-			card["rarity"] = mod["rarity"]
-			card["icon"] = school["icon"]
+		elif chosen.begins_with("mod_"):
+			var school_id: String = chosen.trim_prefix("mod_")
+			var mid2: String = run.roll_mod_in_school(school_id, rng)
+			var mod2: Dictionary = MODS.get(mid2, {})
+			var school2: Dictionary = MOD_SCHOOLS.get(school_id, MOD_SCHOOLS["gravity"])
+			card["mod_id"] = mid2
+			card["school"] = school_id
+			card["title"] = "%s · %s" % [school2["name"], mod2.get("name", "改装")]
+			card["desc"] = "【%s】%s" % [school2["name"], mod2.get("desc", "")]
+			card["rarity"] = mod2.get("rarity", "epic")
+			card["icon"] = school2["icon"]
 		elif chosen == "skill_awaken":
 			var pick: Array = run.awakenable_skills()
 			var entry: Dictionary = pick[rng.randi_range(0, pick.size() - 1)]

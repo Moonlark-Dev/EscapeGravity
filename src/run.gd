@@ -83,9 +83,10 @@ var drone_warned := false
 var shake := 0.0
 var assist_active := false
 var orbit_assist := false
+var ram_cd := 0.0
 var tutorial_index := 0
 var tutorial_timer := 0.0
-var stats := {"matter": 0, "hits": 0, "damage": 0, "unlocks": 0, "fuel_items": 0}
+var stats := {"matter": 0, "hits": 0, "damage": 0, "unlocks": 0, "fuel_items": 0, "hacks": 0}
 var last_damage_source := ""
 var _screen_size := EG.SCREEN
 var _last_tick := 0.0
@@ -952,12 +953,6 @@ func add_mod(id: String) -> void:
 		hud.toast("改装芯片：" + str(Defs.MODS[id]["name"]), Defs.mod_school_color(id), 2.4)
 	Audio.play("sfx_upgrade", -6.0)
 
-func all_mods_maxed() -> bool:
-	for id in Defs.MOD_ORDER:
-		if int(mods.get(id, 0)) < EG.MOD_MAX_STACKS:
-			return false
-	return true
-
 func roll_mod(mod_rng: RandomNumberGenerator) -> String:
 	var pool: Array = []
 	for id in Defs.MOD_ORDER:
@@ -965,6 +960,26 @@ func roll_mod(mod_rng: RandomNumberGenerator) -> String:
 			pool.append(id)
 	if pool.is_empty():
 		pool = Defs.MOD_ORDER.duplicate()
+	return str(pool[mod_rng.randi_range(0, pool.size() - 1)])
+
+## 该流派还有没有没满层的改装（升级卡按流派出，不再全池随机）。
+func school_has_unmaxed(school: String) -> bool:
+	for id in Defs.MOD_ORDER:
+		if str(Defs.MODS[id]["school"]) == school and int(mods.get(id, 0)) < EG.MOD_MAX_STACKS:
+			return true
+	return false
+
+func unmaxed_mods_in_school(school: String) -> Array:
+	var out: Array = []
+	for id in Defs.MOD_ORDER:
+		if str(Defs.MODS[id]["school"]) == school and int(mods.get(id, 0)) < EG.MOD_MAX_STACKS:
+			out.append(id)
+	return out
+
+func roll_mod_in_school(school: String, mod_rng: RandomNumberGenerator) -> String:
+	var pool: Array = unmaxed_mods_in_school(school)
+	if pool.is_empty():
+		return roll_mod(mod_rng)
 	return str(pool[mod_rng.randi_range(0, pool.size() - 1)])
 
 func relativist_bonus(m) -> float:
@@ -1008,6 +1023,68 @@ func _chain_detonate(e: Enemy) -> void:
 			continue
 		m.unlock()
 		m.chain = e
+
+## 最近的敌人，可排除某一艘（台球反弹不能弹回刚打中的目标）。
+func _nearest_enemy_excluding(pos: Vector2, exclude) -> Enemy:
+	var best = null
+	var bd := 1e20
+	for e in enemies:
+		if e == exclude or e.dead:
+			continue
+		var d: float = pos.distance_squared_to(e.position)
+		if d < bd and d <= EG.MOD_RICOCHET_RADIUS * EG.MOD_RICOCHET_RADIUS:
+			bd = d
+			best = e
+	return best
+
+## 黑入导弹的命中奖励：信号增幅返蓝、链式协议扩散黑入。
+func on_hacked_hit(m) -> void:
+	if has_mod("signal_amp"):
+		var amp_stacks := float(mod_stacks("signal_amp"))
+		ship.energy = minf(ship.energy_max, ship.energy + EG.MOD_SIGNAL_ENERGY * amp_stacks)
+		# 劫持流也要能续航：每次黑入命中回 1 点盾（每层）。
+		ship.heal(1.0 * amp_stacks)
+	if skill_awaken("hijack") != "hijack_chain":
+		return
+	for other in missiles:
+		if other == m or other.dead or other.hacked:
+			continue
+		if other.position.distance_to(m.position) > EG.HIJACK_CHAIN_RADIUS:
+			continue
+		var target = _nearest_enemy(other.position)
+		if target != null:
+			hijack_missile(other, target, 2.2, 1.0)
+	Fx.warp(fx_layer, m.position, Color(0.75, 0.55, 1.0, 0.6))
+
+## 矢量脉冲的续航：定向弹命中时回收动能，回一点护盾。
+func on_directed_hit(m) -> void:
+	if not has_mod("vector_pulse"):
+		return
+	var stacks := float(mod_stacks("vector_pulse"))
+	ship.heal(0.6 * stacks)
+	ship.energy = minf(ship.energy_max, ship.energy + 1.0 * stacks)
+	Fx.sparks(fx_layer, m.position, Color(0.55, 1.0, 0.75, 0.8), 5, 90.0)
+
+## 台球反弹：把弹头摆到命中点与下一个敌人之间，保留一次 60% 伤害的黑入。
+func _ricochet_to(m, from_pos: Vector2, from_radius: float, next: Enemy) -> void:
+	var dir: Vector2 = next.position - from_pos
+	if dir.length() < 0.01:
+		dir = Vector2.RIGHT
+	dir = dir.normalized()
+	m.position = from_pos + dir * (from_radius + EG.MISSILE_RADIUS + 10.0)
+	m.speed = maxf(m.speed, EG.MISSILE_SPEED * 2.0)
+	m.vel = dir * m.speed
+	m.angle = dir.angle()
+	m.hacked = true
+	m.locked = true
+	m.target = "enemy"
+	m.hack_target = next
+	m.hack_timer = EG.MOD_RICOCHET_TIME
+	m.hack_dmg_mult = EG.MOD_RICOCHET_SCALE
+	m.decoy = null
+	m.chain = null
+	Fx.sparks(fx_layer, m.position, Color(1.0, 0.8, 0.4, 0.9), 10, 180.0)
+	Fx.text(fx_layer, m.position, "反弹", EG.C_AMBER, 16)
 
 ## 共振奇点：引力锚与诱饵信标重叠时，区内导弹提速 60% 并刷新寿命。
 func _resonance_tick() -> void:
@@ -1056,11 +1133,18 @@ func _fling_missiles(pos: Vector2, radius: float, speed: float, toward_enemy: bo
 	Fx.warp(fx_layer, pos, Color(0.75, 0.55, 1.0, 0.75))
 
 func _update_mods(delta: float) -> void:
+	ram_cd = maxf(0.0, ram_cd - delta)
 	# 引力涡轮：环绕行星加速时把行星变成空中加油站。
 	if has_mod("gravity_turbine") and orbit_assist:
 		ship.fuel = minf(ship.fuel_max, ship.fuel + EG.MOD_TURBINE_FUEL * delta)
 		ship.boost_meter = minf(ship.boost_cap,
 			ship.boost_meter + ship.boost_cap * EG.MOD_TURBINE_BOOST * delta)
+	# 弹弓再生：环绕行星（或引力甩出的高速滑行）时回盾/回蓝，把
+	# “绕行—冲撞—回血”接成循环。
+	if has_mod("slingshot_core") and (orbit_assist or ship.vel.length() >= 350.0):
+		var st := float(mod_stacks("slingshot_core"))
+		ship.heal(EG.MOD_SLINGSHOT_SHIELD * st * delta)
+		ship.energy = minf(ship.energy_max, ship.energy + EG.MOD_SLINGSHOT_ENERGY * st * delta)
 	free_boost_timer = maxf(0.0, free_boost_timer - delta)
 	ship.boost_free = has_mod("battlefield_ready") and free_boost_timer > 0.0
 	_update_absorb()
@@ -1096,6 +1180,13 @@ func spawn_enemy_missile(enemy: Enemy, muzzle: Vector2, angle: float, ammo: Stri
 	missiles.append(m)
 	Audio.play("sfx_launch", -8.0, rng.randf_range(0.94, 1.06))
 	Fx.sparks(fx_layer, muzzle, Color(1.0, 0.55, 0.3, 0.8), 5, 90.0)
+	# 幽灵锁定：出膛即被反向黑入。它不改变敌人锁定名额，只把这一枚变成
+	# 飞回去的武器；概率按层数叠加（3 层 45%）。
+	if has_mod("ghost_lock") and rng.randf() < EG.MOD_GHOST_CHANCE * float(mod_stacks("ghost_lock")):
+		var ghost_target = _nearest_enemy(muzzle)
+		if ghost_target != null:
+			hijack_missile(m, ghost_target, EG.MOD_GHOST_TIME, 1.0)
+			Fx.sparks(fx_layer, muzzle, Color(0.7, 0.5, 1.0, 0.9), 8, 140.0)
 	return m
 
 ## 子母分裂弹的三枚微型无锁弹头。
@@ -1137,6 +1228,8 @@ func spawn_mine(src, pos: Vector2, angle: float, speed: float = EG.MINE_SPEED) -
 	return m
 
 func target_position(m) -> Vector2:
+	if m.target == "enemy" and m.hack_target != null and is_instance_valid(m.hack_target) and not m.hack_target.dead:
+		return m.hack_target.position
 	if m.target == "decoy" and m.decoy != null and is_instance_valid(m.decoy):
 		return m.decoy.position
 	return ship.position
@@ -1145,17 +1238,47 @@ func locked_missile_count() -> int:
 	var n := 0
 	for m in missiles:
 		# Sneak rounds fired from the dark have their own cap; they must not
-		# starve the attacker's normal directed salvos.
-		if not m.dead and m.is_locked() and not m.sneak:
+		# starve the attacker's normal directed salvos.  Hacked rounds are no
+		# longer a threat, so they must not occupy an attacker's lock slot.
+		if not m.dead and m.is_locked() and not m.sneak and not m.hacked:
 			n += 1
 	return n
 
 func sneak_missile_count() -> int:
 	var n := 0
 	for m in missiles:
-		if not m.dead and m.sneak:
+		if not m.dead and m.sneak and not m.hacked:
 			n += 1
 	return n
+
+## 把一枚敌方导弹反向黑入：锁定目标改成最近的敌人，持续 duration 秒。
+## 这不是“再锁定玩家”，所以不能走 Missile.retarget_to 的诱饵分支。
+func hijack_missile(m, target, duration: float, dmg_mult: float = 1.0) -> bool:
+	if m == null or m.dead or target == null or not is_instance_valid(target) or target.dead:
+		return false
+	if m.kind == "mine" or m.kind == "frag":
+		return false
+	m.hacked = true
+	m.locked = true
+	m.lock_timer = 0.0
+	m.seen = true
+	m.target = "enemy"
+	m.hack_target = target
+	m.hack_timer = duration
+	m.hack_dmg_mult = dmg_mult
+	m.decoy = null
+	m.chain = null
+	if m.speed < EG.MISSILE_SPEED * EG.HIJACK_SPEED_MULT:
+		m.speed = EG.MISSILE_SPEED * EG.HIJACK_SPEED_MULT
+	if m.vel.length() > 0.1:
+		# 被改写制导的第一下：朝新目标最多掰 120°，避免“锁了但绕着目标转圈”。
+		var cur: float = m.vel.angle()
+		var want: float = (target.position - m.position).angle()
+		var snapped: float = cur + clampf(wrapf(want - cur, -PI, PI), -deg_to_rad(120.0), deg_to_rad(120.0))
+		m.vel = Vector2.RIGHT.rotated(snapped) * m.speed
+		m.angle = snapped
+	stats["hacks"] += 1
+	return true
 
 func on_missile_unlock(m) -> void:
 	stats.unlocks += 1
@@ -1166,14 +1289,14 @@ func on_missile_unlock(m) -> void:
 		ship.heal(EG.MOD_PROXIMITY_HEAL)
 		Fx.text(fx_layer, m.position + Vector2(0, -20), "近炸增幅", EG.C_MAGENTA, 16)
 		Fx.sparks(fx_layer, m.position, Color(1.0, 0.45, 0.75, 0.9), 10, 140.0)
-	# 惯性制导篡改：脱锁瞬间朝最近的主敌人微偏 12°（不重锁，仍吃引力）。
+	# 惯性制导篡改：脱锁瞬间直接反向黑入，锁定最近的敌人。
 	if has_mod("inertia_hack"):
 		var target = _nearest_enemy(m.position)
 		if target != null:
-			var want: float = (target.position - m.position).angle()
-			var diff: float = wrapf(want - m.vel.angle(), -PI, PI)
-			m.vel = m.vel.rotated(clampf(diff, -EG.MOD_INERTIA_ANGLE, EG.MOD_INERTIA_ANGLE))
-			m.angle = m.vel.angle()
+			var stacks := float(mod_stacks("inertia_hack"))
+			hijack_missile(m, target,
+				EG.MOD_INERTIA_TIME + EG.MOD_INERTIA_TIME_STACK * (stacks - 1.0),
+				EG.MOD_INERTIA_DMG)
 
 ## 撞击伤害只看法线速度：正面撞上去才疼，贴着表面掠过几乎不掉血。
 ## 撞敌人 ×1.5；撞敌人和撞天体一样，单次最高 5。
@@ -1185,6 +1308,15 @@ func collision_damage(impact: float, enemy: bool) -> float:
 	if enemy:
 		dmg *= EG.COLLISION_ENEMY_MULT
 	return minf(dmg, EG.COLLISION_DMG_MAX)
+
+## 冲撞装甲的对敌伤害：法线速度越高越疼，层数线性放大。与“撞击自己掉盾”
+## 用的是同一个 impact，保证“贴脸擦过”不会白嫖伤害。
+func ram_damage(impact: float) -> float:
+	if not has_mod("ram_plating") or impact < EG.MOD_RAM_IMPACT_MIN:
+		return 0.0
+	var stacks := float(mod_stacks("ram_plating"))
+	var base := EG.MOD_RAM_DMG_BASE + maxf(0.0, impact - EG.MOD_RAM_IMPACT_MIN) * EG.MOD_RAM_DMG_PER_SPEED
+	return base * (1.0 + EG.MOD_RAM_DMG_STACK * (stacks - 1.0))
 
 func _resolve_collisions() -> void:
 	# Player vs celestial bodies / enemies: bounce + speed-based shield wear.
@@ -1200,7 +1332,24 @@ func _resolve_collisions() -> void:
 			continue
 		if ship.position.distance_to(e.position) < e.radius + ship.R:
 			var impact2: float = ship.bounce_from(e.position, e.radius)
+			# 冲撞装甲：把速度换成对敌伤害，并回盾/回加力槽。只有带改装的
+			# 飞船才能用船体伤敌，基础规则仍是“没有直接攻击”。
+			if has_mod("ram_plating") and ram_cd <= 0.0 and impact2 >= EG.MOD_RAM_IMPACT_MIN:
+				var ram := ram_damage(impact2)
+				damage_enemy(e, ram, ship.position, false, true)
+				ram_cd = EG.MOD_RAM_CD
+				var stacks := float(mod_stacks("ram_plating"))
+				ship.heal(EG.MOD_RAM_HEAL + EG.MOD_RAM_HEAL_STACK * (stacks - 1.0))
+				ship.boost_meter = minf(ship.boost_cap,
+					ship.boost_meter + ship.boost_cap * EG.MOD_RAM_BOOST_REFUND)
+				# 撞击瞬间的冲击让护盾短暂过载，避免刚撞完就被贴脸导弹带走。
+				ship.invuln = maxf(ship.invuln, 0.45)
+				e.stun(0.6)
+				Fx.text(fx_layer, ship.position + Vector2(0, -34), "冲撞 %d" % roundi(ram), EG.C_AMBER, 20)
+				Fx.sparks(fx_layer, ship.position, Color(1.0, 0.75, 0.35, 0.9), 12, 200.0)
 			var dmg2 := collision_damage(impact2, true)
+			if has_mod("ram_plating"):
+				dmg2 *= EG.MOD_RAM_SELF_SCALE
 			if dmg2 > 0.0:
 				hurt_ship(dmg2, "外壳")
 				Fx.sparks(fx_layer, ship.position, Color(1.0, 0.5, 0.35, 0.8), 8, 120.0)
@@ -1250,18 +1399,46 @@ func _resolve_collisions() -> void:
 		for e in enemies:
 			if e.dead:
 				continue
-			if m.source == e and m.is_locked():
+			# 发射豁免只保护“锁定中的来源敌人”；被黑入的导弹已经转火，
+			# 必须允许它打回发射者。
+			if m.source == e and m.is_locked() and not m.hacked:
 				continue
 			if e.try_intercept(m):
 				remove_missile(m, true)
 				hit = true
 				break
 			if m.position.distance_to(e.position) < e.radius + EG.MISSILE_RADIUS:
+				var hacked_hit: bool = m.hacked
+				var directed_hit: bool = m.redirected
 				var dealt: float = float(m.dmg)
+				if hacked_hit or directed_hit:
+					dealt *= maxf(1.0, float(m.hack_dmg_mult))
 				if has_mod("relativist"):
 					dealt += relativist_bonus(m)
+				if hacked_hit and has_mod("signal_amp"):
+					dealt += EG.MOD_SIGNAL_DMG * float(mod_stacks("signal_amp"))
+				# 台球反弹：先结算这一下，再把同一枚弹头弹向下一个敌人。
+				var next = null
+				if (hacked_hit or directed_hit) and has_mod("ricochet") and not m.ricochet_used:
+					next = _nearest_enemy_excluding(e.position, e)
+				if next != null:
+					var from_pos: Vector2 = e.position
+					var from_radius: float = e.radius
+					m.ricochet_used = true
+					damage_enemy(e, dealt, m.position, true)
+					if hacked_hit:
+						on_hacked_hit(m)
+					elif directed_hit:
+						on_directed_hit(m)
+					_ricochet_to(m, from_pos, from_radius, next)
+					hit = true
+					break
 				remove_missile(m, false)
 				damage_enemy(e, dealt, m.position, true)
+				if hacked_hit:
+					on_hacked_hit(m)
+				elif directed_hit:
+					on_directed_hit(m)
 				recycle_reward()
 				hit = true
 				break
@@ -1279,7 +1456,7 @@ func _resolve_collisions() -> void:
 				break
 		if hit:
 			continue
-		if not player_hidden and m.position.distance_to(ship.position) < EG.MISSILE_RADIUS + ship.R + 2.0:
+		if not player_hidden and not m.hacked and m.position.distance_to(ship.position) < EG.MISSILE_RADIUS + ship.R + 2.0:
 			remove_missile(m, true)
 			if m.kind == "mine":
 				hurt_ship(EG.MINE_DMG_SHIP, "水雷")
@@ -1309,10 +1486,10 @@ func hit_ship_by_meteor(met: Meteor) -> void:
 		hurt_ship(EG.METEOR_DAMAGE, "陨石")
 	shake = maxf(shake, 0.25)
 
-func damage_enemy(e: Enemy, amount: float, pos: Vector2, big_fx: bool) -> void:
+func damage_enemy(e: Enemy, amount: float, pos: Vector2, big_fx: bool, ignore_shield: bool = false) -> void:
 	if e.dead:
 		return
-	var res: Dictionary = e.apply_hit(amount, pos)
+	var res: Dictionary = e.apply_hit(amount, pos, ignore_shield)
 	var dealt: float = float(res.get("damage", amount))
 	stats.damage += dealt
 	stats.hits += 1
@@ -1703,6 +1880,8 @@ func cast_skill(slot: int) -> void:
 			_cast_dash(lv)
 		"beacon":
 			_cast_beacon(lv)
+		"hijack":
+			_cast_hijack(lv)
 
 func skill_awaken(id: String) -> String:
 	for s in skills:
@@ -1763,7 +1942,48 @@ func _cast_pulse(lv: int) -> void:
 				continue
 			if e.position.distance_to(ship.position) <= radius + e.radius:
 				e.stasis(EG.PULSE_STASIS_OVERHEAT)
-	# 质量投射器：脉冲也能把范围内的陨石高速轰飞。
+	# 矢量脉冲：不再沿切线甩，而是重新定向、直射最近的敌人。它是“给方向”，
+	# 不是“改锁定”，所以导弹只按直线飞，仍会被引力弯折。
+	if has_mod("vector_pulse"):
+		var stacks := float(mod_stacks("vector_pulse"))
+		var redirect_speed := EG.MOD_VECTOR_SPEED + 40.0 * (stacks - 1.0)
+		for m in missiles.duplicate():
+			if m.dead or m.position.distance_to(ship.position) > radius:
+				continue
+			var vtarget = _nearest_enemy(m.position)
+			if vtarget == null:
+				continue
+			var aim_pos: Vector2 = vtarget.position
+			var aim_chain = vtarget
+			# 偏导母舰正面有 120° 护盾：定向弹改为瞄准护盾侧缘，
+			# 从侧面切入，而不是一头撞在正面的能量盾上。
+			if vtarget.kind == "aegis":
+				var radial: Vector2 = m.position - vtarget.position
+				if radial.length() < 1.0:
+					radial = Vector2.RIGHT
+				radial = radial.normalized()
+				var side: Vector2 = radial.orthogonal()
+				if side.dot(m.vel) < 0.0:
+					side = -side
+				aim_pos = vtarget.position + side * (vtarget.radius * 0.72)
+				aim_chain = null
+			var vdir: Vector2 = aim_pos - m.position
+			if vdir.length() < 0.01:
+				vdir = Vector2.RIGHT
+			vdir = vdir.normalized()
+			m.locked = false
+			m.hacked = false
+			m.hack_target = null
+			m.hack_timer = 0.0
+			m.target = "ship"
+			m.redirected = true
+			m.hack_dmg_mult = EG.MOD_VECTOR_DMG + EG.MOD_VECTOR_DMG_STACK * (stacks - 1.0)
+			m.speed = redirect_speed
+			m.vel = vdir * redirect_speed
+			m.angle = vdir.angle()
+			# 只给一点末段修正，保持“定向”而不是“重新锁定”。
+			m.chain = aim_chain
+	# 质量投射器：脉冲把范围内的陨石射向最近的敌人。
 	if has_mod("mass_driver"):
 		for met in meteors:
 			if met.dead:
@@ -1771,8 +1991,13 @@ func _cast_pulse(lv: int) -> void:
 			var dmet: Vector2 = met.position - ship.position
 			if dmet.length() > radius:
 				continue
+			var mtarget = _nearest_enemy(met.position)
 			var dir2: Vector2 = dmet.normalized() if dmet.length() > 1.0 else Vector2.RIGHT
-			met.knock(dir2, EG.MOD_MASS_DRIVER_KNOCK)
+			if mtarget != null:
+				dir2 = (mtarget.position - met.position).normalized()
+			met.knocked = true
+			met.vel = dir2 * EG.MOD_MASS_DRIVER_KNOCK
+			met.spin *= 2.0
 	# 木马协议：无人机被反向骇入，撞向主敌人；否则原地解体。
 	for d in drones.duplicate():
 		if d == null or not is_instance_valid(d) or d.dead:
@@ -1796,6 +2021,47 @@ func _cast_pulse(lv: int) -> void:
 	tw.chain().tween_callback(wave.queue_free)
 	shake = maxf(shake, 0.4)
 	Audio.play("sfx_pulse", -3.0)
+
+## 骇入协议：改变导弹的“锁定”，把弹头变成你的武器。和矢量脉冲的区别是
+## 黑入弹会持续追踪目标（转向），而脉冲定向弹只获得一次直线速度。
+func _cast_hijack(lv: int) -> void:
+	var awake := skill_awaken("hijack")
+	var radius := EG.HIJACK_RADIUS + EG.HIJACK_RADIUS_LV * float(lv - 1)
+	if awake == "hijack_broadcast":
+		radius += EG.HIJACK_BROADCAST_RADIUS
+	var duration := EG.HIJACK_LOCK_TIME + EG.HIJACK_LOCK_TIME_LV * float(lv - 1)
+	var dmg_mult := EG.HIJACK_DMG_MULT + EG.HIJACK_DMG_MULT_LV * float(lv - 1)
+	var count := 0
+	for m in missiles.duplicate():
+		if m.dead or m.position.distance_to(ship.position) > radius:
+			continue
+		var target = _nearest_enemy(m.position)
+		if target == null:
+			continue
+		if hijack_missile(m, target, duration, dmg_mult):
+			count += 1
+	# 广播劫持：范围内的自杀无人机也反向骇入。
+	if awake == "hijack_broadcast":
+		for d in drones.duplicate():
+			if d == null or not is_instance_valid(d) or d.dead:
+				continue
+			if d.position.distance_to(ship.position) <= radius:
+				_hack_drone(d)
+	var wave := Assets.world_sprite("shockwave", true)
+	wave.position = ship.position
+	wave.z_index = 32
+	wave.scale = Vector2.ONE * (radius / 256.0 * 0.25)
+	wave.modulate = Color(0.72, 0.55, 1.0, 0.9)
+	world.add_child(wave)
+	var tw := wave.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(wave, "scale", Vector2.ONE * (radius / 256.0), 0.4)
+	tw.tween_property(wave, "modulate:a", 0.0, 0.45)
+	tw.chain().tween_callback(wave.queue_free)
+	shake = maxf(shake, 0.35)
+	Audio.play("sfx_gravity", -3.0, 1.35)
+	if hud != null:
+		hud.toast("骇入 %d 枚导弹 · 锁定已改写" % count, Color(0.78, 0.62, 1.0), 1.8)
 
 func _hack_drone(d) -> void:
 	var target = _nearest_enemy(d.position)
@@ -1996,6 +2262,13 @@ func _apply_upgrade(card: Dictionary) -> void:
 			ship.heal(ship.shield_max * 0.25)
 		"repair_full":
 			ship.shield = ship.shield_max
+		"shield_max":
+			ship.shield_max += EG.SHIELD_MAX_CARD
+			ship.shield = minf(ship.shield_max, ship.shield + EG.SHIELD_MAX_CARD)
+		"energy_max":
+			ship.energy_max += EG.ENERGY_MAX_CARD
+			ship.energy = minf(ship.energy_max, ship.energy + EG.ENERGY_MAX_CARD)
+			ship.energy_regen_mult += EG.ENERGY_REGEN_CARD
 		"eco_cruise":
 			# 节能巡航取代“恢复 25% 燃料”：进站必满油，燃料卡是废卡；
 			# 油耗折扣才是真正和 500 基础池挂钩的续航强化。
@@ -2023,7 +2296,7 @@ func _apply_upgrade(card: Dictionary) -> void:
 			ship.boost_mult *= 1.07
 		"item":
 			add_item(card.get("item_id", "fuel"))
-		"mod_card":
+		"mod_gravity", "mod_deceive", "mod_billiard", "mod_trap":
 			add_mod(str(card.get("mod_id", "gravity_turbine")))
 		"skill_awaken":
 			_apply_awaken(str(card.get("skill_id", "pulse")), str(card.get("awaken", "")))
