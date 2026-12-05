@@ -211,7 +211,7 @@
 | 进入 | 圈 → 展开、燃料 +10%、蓝条回满、导弹/陨石消失、敌人停火退出、屏蔽信息 | `_enter_safe`；扩张瞬间即视为进入，玩家不会在动画期间飞出去；敌人间距与燃料判定用 `clearance_radius()`（完整 280）；燃料只补 `SAFE_FUEL_REFILL_RATIO=0.10`，完整补给在检查站 |
 | 离开 | 消失；离开本身**不触发刷新**，也没有倒计时 | `_leave_safe`；下一次刷新只由击败敌人驱动；若离开时存在挂起的刷新（`pending_safe_refresh`），离开的同一帧补出新的安全区；停靠完成后斜向出圈不再被停靠刹车拖慢 |
 | 刷新位置 | 路线预置点；**最多间隔两个敌人**；直线距离 ≤ 50 燃料（≈1875px）；**击败敌人后立即刷新** | `RunRoute.safe_at` + `safe_active_at`（首段必出；普通段 55% 且不连续缺两段；检查站段不出安全区）；`kill_enemy` → `_refresh_rest_zones` → `_spawn_safe_respawn`；若该段按设计没有安全区，则保持 `safe_zone=null` 等下一次击杀，不用随机点兜底；路线缺失时才回退 `find_unexplored_point(700,1875)`；先刷新安全区、后刷新商店，两者不重叠 |
-| 商店 | R280、不回燃料、代币交易；离路线比安全区更远；**击败敌人后立即刷新** | `RunRoute.shop_at`（段内 0.72、侧偏 1200~1600px）；3 件商品，按稀有度 2~5 代币；每次击杀由 `_refresh_rest_zones` 立即移到下一段路线商店点（`_next_route_shop_for_progress` 把游标至少推到当前深度），刷新时记录 `shop_route_leg` / `shop_bound_depth`；停靠在商店内时挂起（`pending_shop_refresh`），离开同一帧补刷；不再有 26s 重开计时 |
+| 商店 | R280、不回燃料、代币交易；离路线比安全区更远；**击败敌人后立即刷新** | `RunRoute.shop_at`（段内 0.72、侧偏 1200~1600px）；3 件商品，按稀有度 2~5 代币；每次击杀由 `_refresh_rest_zones` 立即移到下一段路线商店点（`_next_route_shop_for_progress` 把游标至少推到当前深度），刷新时记录 `shop_route_leg` / `shop_bound_depth`；停靠在商店内时挂起（`pending_shop_refresh`），离开同一帧补刷；**1.7.1 追加：玩家 `tokens<=0` 时 `_refresh_rest_zones` / `_spawn_shop_respawn` 提前返回并清掉挂起标记，现有信标原地保留、不搬到新路线点也不变指向，拿到代币后的下一次击杀恢复刷新**；不再有 26s 重开计时 |
 | 燃料耗尽 | 仍可惯性/引力；屏幕内有安全区被吸入；否则结束 | `_check_fuel`：无安全区在屏内且无燃料道具时 12s 结束；`assist_accel` 把无动力飞船拉向安全区 |
 
 ### 8.1 检查站（1.5.0）
@@ -260,8 +260,8 @@ offer 字典：`kind`（`item` / `service` / `mod` / `awaken`）、`title`、`de
 | 安全区最多间隔两个敌人 | 每个 encounter 的 `safe` 落在上一敌人→本敌人的 0.35（首段）/0.50 处、侧偏 560~720px；`safe_active` 决定这一段是否真的刷出安全区 |
 | 检查站每 3 段一个 | 检查站落在段中点、与安全区/商店相反一侧 620~800px，离两侧敌人 ≥1150px；`galaxy._route_blocks` 为它预留天体空间 |
 | 商店比安全区更远 | 商店落在段内 0.72、侧偏 1200~1600px；相对玩家与相对路线的距离都大于同段安全区 |
-| 商店随战线前移 | 每次击败敌人都与安全区一起立即刷新到下一段路线商店点（不再只在“被跳过”时重定位） |
-| 修整区刷新 | 只有击败敌人才触发：`kill_enemy` 在 `depth += 1` 后调用 `_refresh_rest_zones`，先安全区、后商店，旧信标移除；**没有 10s / 26s 倒计时**；玩家正停靠在安全区（`safe_zone.entered`）或处于商店范围/面板（`shop_inside` / `State.SHOP`）时挂起，离开同一帧补刷 |
+| 商店随战线前移 | 每次击败敌人都与安全区一起立即刷新到下一段路线商店点（不再只在“被跳过”时重定位）；玩家 `tokens<=0` 时商店原地保留、不前移，拿到代币后的下一次击杀再刷新 |
+| 修整区刷新 | 只有击败敌人才触发：`kill_enemy` 在 `depth += 1` 后调用 `_refresh_rest_zones`，先安全区、后商店，旧信标移除；**没有 10s / 26s 倒计时**；玩家正停靠在安全区（`safe_zone.entered`）或处于商店范围/面板（`shop_inside` / `State.SHOP`）时挂起，离开同一帧补刷；**1.7.1 追加：`tokens<=0` 时只刷新安全区，商店不刷新** |
 | 恒星引力仅贴近生效 | 对飞船 1.12R；导弹/陨石全量 |
 | 击败后不倒计时传送，而是安全时间后刷新 | `safe_timer=8`，HUD 显示倒计时；结束后按路线顺序刷新下一敌人 |
 | 敌人按路线顺序刷新 | `RunRoute.next_enemy` 递增；`_next_enemy_position` 取 `enemy_at(index)` |
