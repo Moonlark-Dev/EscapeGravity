@@ -5,7 +5,7 @@
 
 ---
 
-> **1.6.0（2026-12-05，未发版）**：本次做了源码改动、无头自测与 **Linux 本地验证包导出**（导出包内自测同样是 `306 checks, 0 failed`）；**没有导出 Windows/Android 安装包、没有打 tag、没有发 Release**。下面的 Windows/Android 与截图记录仍保留 1.5.0 的历史。
+> **1.6.0（2026-12-05，未发版）**：本次做了源码改动、无头自测与 **Linux 本地验证包导出**（导出包内自测同样是 `306 checks, 0 failed`）。本地没有导出 Windows/Android 安装包；push 后 GitHub Actions 按既有流程跑自测并生成 Windows/Linux/Android 测试工件，但**没有打 tag、没有发 Release**。下面的 Windows/Android 与截图记录仍保留 1.5.0 的历史。
 
 ## 1. 逻辑自测
 
