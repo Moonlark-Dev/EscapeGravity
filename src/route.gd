@@ -35,6 +35,12 @@ const SAFE_OFFSET_MAX := 600.0
 const SHOP_T := 0.72
 const SHOP_OFFSET_MIN := 1200.0        # clearly farther out than the safe zone
 const SHOP_OFFSET_MAX := 1600.0
+## 1.5.0：安全区不再每段都有，可能间隔两个敌人；检查站每 3 段出现一次，
+## 位置在段中点、与安全区/商店相反的一侧，玩家很远就能在地图上看到。
+const SAFE_CHANCE := 0.55              # 普通段出现安全区的概率（不会连续两段缺失）
+const CHECKPOINT_T := 0.50
+const CHECKPOINT_OFFSET_MIN := 520.0
+const CHECKPOINT_OFFSET_MAX := 680.0
 const BODY_T := 0.50
 const BODY_OFFSET_MIN := 380.0         # inside the anchor planet's 3R influence
 const BODY_OFFSET_MAX := 480.0
@@ -61,6 +67,7 @@ var encounters: Array = []             # ordered [{enemy,safe,shop,body,...}]
 var next_enemy := 0                    # next planned enemy node to consume
 var next_safe := 0                     # next planned safe zone to consume
 var next_shop := 0                     # next planned shop to consume
+var next_checkpoint := 0               # next planned checkpoint to materialise
 var _last_pos := Vector2.ZERO
 var _last_dir := Vector2.RIGHT
 
@@ -100,11 +107,29 @@ func _append_leg() -> void:
 	var safe_t := SAFE_FIRST_T if first else SAFE_T
 	var safe := _last_pos + dir * (leg * safe_t) + perp * rng.randf_range(SAFE_OFFSET_MIN, SAFE_OFFSET_MAX)
 	var shop := _last_pos + dir * (leg * SHOP_T) + perp * rng.randf_range(SHOP_OFFSET_MIN, SHOP_OFFSET_MAX)
-	var body := _make_route_body(_last_pos, dir, leg, perp, safe, shop, enemy)
+	var leg_index := encounters.size()
+	var has_checkpoint := leg_index > 0 and leg_index % EG.CHECKPOINT_EVERY == EG.CHECKPOINT_EVERY - 1
+	var safe_active := true
+	if leg_index > 0 and not has_checkpoint:
+		safe_active = rng.randf() < SAFE_CHANCE
+		# “最多间隔两个敌人”：上一段也没有任何休整点时，本段必须补一个。
+		var prev: Dictionary = encounters[leg_index - 1]
+		if not bool(prev["safe_active"]) and not bool(prev["has_checkpoint"]):
+			safe_active = true
+	if has_checkpoint:
+		safe_active = false
+	var checkpoint := Vector2.ZERO
+	if has_checkpoint:
+		checkpoint = _last_pos + dir * (leg * CHECKPOINT_T) - perp * rng.randf_range(
+			CHECKPOINT_OFFSET_MIN, CHECKPOINT_OFFSET_MAX)
+	var body := _make_route_body(_last_pos, dir, leg, perp, safe, safe_active, shop, checkpoint, enemy)
 	encounters.append({
 		"enemy": enemy,
 		"safe": safe,
+		"safe_active": safe_active,
 		"shop": shop,
+		"checkpoint": checkpoint,
+		"has_checkpoint": has_checkpoint,
 		"body": body,
 	})
 	points.append(enemy)
@@ -115,15 +140,18 @@ func _append_leg() -> void:
 ## 380~480px）；部分段尝试把更小的天体放进两敌之间的空白路径，只有
 ## 避开两侧敌人、安全区、商店和已规划天体时才采用。
 func _make_route_body(prev: Vector2, dir: Vector2, leg: float, perp: Vector2,
-		safe: Vector2, shop: Vector2, enemy: Vector2) -> Dictionary:
+		safe: Vector2, safe_active: bool, shop: Vector2, checkpoint: Vector2, enemy: Vector2) -> Dictionary:
 	if rng.randf() < PATH_BODY_CHANCE:
 		for _i in range(16):
 			var t := rng.randf_range(PATH_BODY_T_MIN, PATH_BODY_T_MAX)
 			var r := rng.randf_range(PATH_BODY_RADIUS_MIN, PATH_BODY_RADIUS_MAX)
 			var p := prev + dir * (leg * t) + perp * rng.randf_range(-PATH_BODY_OFFSET_MAX, PATH_BODY_OFFSET_MAX)
-			if _route_body_clear(p, r, safe, shop, prev, enemy):
+			if _route_body_clear(p, r, safe, safe_active, shop, checkpoint, prev, enemy):
 				return _body_dict(p, r, true)
-	var bp := prev + dir * (leg * BODY_T) - perp * rng.randf_range(BODY_OFFSET_MIN, BODY_OFFSET_MAX)
+	# 检查站与安全区/商店分列路线两侧；有检查站的段把侧方天体换到另一侧，
+	# 避免 R280 检查站和行星表面挤在一起。普通段仍用 -perp（与安全区相反）。
+	var body_perp: Vector2 = perp if checkpoint != Vector2.ZERO else -perp
+	var bp := prev + dir * (leg * BODY_T) + body_perp * rng.randf_range(BODY_OFFSET_MIN, BODY_OFFSET_MAX)
 	var br := rng.randf_range(BODY_RADIUS_MIN, BODY_RADIUS_MAX)
 	return _body_dict(bp, br, false)
 
@@ -138,18 +166,25 @@ func _body_dict(p: Vector2, r: float, path: bool) -> Dictionary:
 
 ## 加速天体不能挤到任何已规划节点上：安全区/商店按完整 R280 留白，
 ## 敌人按炮塔外壳，路线天体之间再留 BODY_PAD。
-func _route_body_clear(p: Vector2, r: float, safe: Vector2, shop: Vector2,
-		prev: Vector2, enemy: Vector2) -> bool:
+func _route_body_clear(p: Vector2, r: float, safe: Vector2, safe_active: bool, shop: Vector2,
+		checkpoint: Vector2, prev: Vector2, enemy: Vector2) -> bool:
 	var zone_need: float = EG.ZONE_RADIUS + r + EG.BODY_CONTENT_MARGIN
-	if p.distance_to(safe) < zone_need or p.distance_to(shop) < zone_need:
+	# 只有真的会刷出来的安全区才占位；被间隔掉的安全区不强占天体空间。
+	if safe_active and p.distance_to(safe) < zone_need:
+		return false
+	if p.distance_to(shop) < zone_need:
+		return false
+	if checkpoint != Vector2.ZERO and p.distance_to(checkpoint) < zone_need:
 		return false
 	var enemy_need: float = EG.TURRET_RADIUS + r + EG.BODY_CONTENT_MARGIN
 	if p.distance_to(prev) < enemy_need or p.distance_to(enemy) < enemy_need:
 		return false
 	for enc in encounters:
-		if p.distance_to(enc["safe"]) < zone_need:
+		if bool(enc["safe_active"]) and p.distance_to(enc["safe"]) < zone_need:
 			return false
 		if p.distance_to(enc["shop"]) < zone_need:
+			return false
+		if bool(enc["has_checkpoint"]) and p.distance_to(enc["checkpoint"]) < zone_need:
 			return false
 		if p.distance_to(enc["enemy"]) < enemy_need:
 			return false
@@ -190,6 +225,27 @@ func safe_at(index: int) -> Vector2:
 func shop_at(index: int) -> Vector2:
 	ensure_ahead(index)
 	return encounters[index]["shop"]
+
+func safe_active_at(index: int) -> bool:
+	ensure_ahead(index)
+	return bool(encounters[index]["safe_active"])
+
+func checkpoint_at(index: int) -> Vector2:
+	ensure_ahead(index)
+	return encounters[index]["checkpoint"]
+
+func has_checkpoint_at(index: int) -> bool:
+	ensure_ahead(index)
+	return bool(encounters[index]["has_checkpoint"])
+
+## 从 from 开始找下一个检查站（滚动预生成，永远不会返回 -1）。
+func next_checkpoint_from(from: int) -> int:
+	var i := maxi(0, from)
+	ensure_ahead(i)
+	while not bool(encounters[i]["has_checkpoint"]):
+		i += 1
+		ensure_ahead(i)
+	return i
 
 func body_anchors() -> Array:
 	var out: Array = []

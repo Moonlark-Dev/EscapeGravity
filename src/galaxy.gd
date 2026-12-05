@@ -187,9 +187,11 @@ func _route_blocks(p: Vector2, r: float, skip_body_anchor: bool) -> bool:
 	if route == null:
 		return false
 	for enc in route.encounters:
-		if p.distance_to(enc["safe"]) < EG.ZONE_RADIUS + r + EG.BODY_CONTENT_MARGIN:
+		if bool(enc["safe_active"]) and p.distance_to(enc["safe"]) < EG.ZONE_RADIUS + r + EG.BODY_CONTENT_MARGIN:
 			return true
 		if p.distance_to(enc["shop"]) < EG.ZONE_RADIUS + r + EG.BODY_CONTENT_MARGIN:
+			return true
+		if bool(enc["has_checkpoint"]) and p.distance_to(enc["checkpoint"]) < EG.ZONE_RADIUS + r + EG.BODY_CONTENT_MARGIN:
 			return true
 		if p.distance_to(enc["enemy"]) < EG.TURRET_RADIUS + r + EG.BODY_CONTENT_MARGIN:
 			return true

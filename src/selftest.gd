@@ -20,6 +20,9 @@ func run_tests() -> void:
 	_test_impact_damage()
 	_test_safe_zone_upgrades()
 	_test_zones()
+	_test_energy_bar()
+	_test_checkpoint()
+	_test_checkpoint_frenzy()
 	_test_inventory_and_upgrades()
 	_test_skills()
 	_test_pulse_direction()
@@ -105,6 +108,15 @@ func _clear_arena(r: Run) -> void:
 	if r.shop_zone != null:
 		r.shop_zone.remove()
 		r.shop_zone = null
+
+## 把路线安全区游标推到最近一个“确实会出现安全区”的段，避免随机间隔让
+## 依赖安全区的测试偶发失败。
+func _force_active_safe(r: Run) -> int:
+	var i: int = r.route.next_safe
+	while not r.route.safe_active_at(i):
+		i += 1
+	r.route.next_safe = i
+	return i
 
 func _make_enemy(r: Run, pos: Vector2, kind: String = "turret") -> Enemy:
 	var e := Enemy.new()
@@ -640,6 +652,7 @@ func _test_zones() -> void:
 	_clear_arena(r)
 	r.ship.position = Vector2.ZERO
 	r.ship.fuel = 40.0
+	r.ship.energy = 0.0
 	var z := r.make_zone("safe", Vector2(900, 0))
 	r.safe_zone = z
 	_check("安全区进入前只比飞船大一点", absf(z.radius - EG.ZONE_ENTRY_RADIUS) < 0.01
@@ -652,7 +665,9 @@ func _test_zones() -> void:
 	r._zone_checks()
 	_check("进入瞬间半径直接设为最大", absf(z.radius - 280.0) < 0.01 and EG.ZONE_RADIUS == 280.0)
 	_check("扩张动画从缩小状态开始（半径已满）", z.scale.x < 0.4, "scale=%.2f" % z.scale.x)
-	_check("进入安全区补满燃料", absf(r.ship.fuel - r.ship.fuel_max) < 0.01)
+	_check("进入安全区只补燃料槽的 10%", absf(r.ship.fuel - (40.0 + r.ship.fuel_max * EG.SAFE_FUEL_REFILL_RATIO)) < 0.01,
+		"fuel=%.1f" % r.ship.fuel)
+	_check("进入安全区回满蓝条", absf(r.ship.energy - r.ship.energy_max) < 0.01, "energy=%.1f" % r.ship.energy)
 	_check("进入安全区清除导弹", r.missiles.size() == 0)
 	_check("进入安全区隐藏威胁信息", r.player_hidden)
 	r.ship.position = z.position + Vector2(400, 0)
@@ -717,7 +732,7 @@ func _test_zones() -> void:
 		if rl.safe_zone == null:
 			left = true
 			break
-	_check("停靠完成（燃料已补满）后斜向离开不再被反推",
+	_check("停靠完成（补给已结算）后斜向离开不再被反推",
 		z4.docked and left and leave_fuel - rl.ship.fuel < 10.0,
 		"docked=%s left=%s t=%.1fs fuel=%.1f" % [str(z4.docked), str(left), leave_t, leave_fuel - rl.ship.fuel])
 	_kill(rl)
@@ -730,6 +745,128 @@ func _test_zones() -> void:
 	_check("商店打开 3 件商品且不回燃料", r.state == Run.State.SHOP and r.shop_stock.size() == 3 and absf(r.ship.fuel - r.ship.fuel_max) < 0.01)
 	r.close_shop()
 	_check("关闭商店回到游戏", r.state == Run.State.PLAYING)
+	_kill(r)
+
+func _test_energy_bar() -> void:
+	var r := _new_run(180)
+	_clear_arena(r)
+	r.galaxy.bodies.clear()
+	r.ship.position = Vector2.ZERO
+	r.ship.vel = Vector2.ZERO
+	r.ship.fuel = 120.0
+	r.ship.energy = 40.0
+	r.skills = [{"id": "pulse", "level": 1, "cd": 0.0}]
+	var fuel_before: float = r.ship.fuel
+	r.cast_skill(0)
+	_check("技能消耗蓝条而不是燃料",
+		absf(r.ship.energy - 30.0) < 0.01 and absf(r.ship.fuel - fuel_before) < 0.01,
+		"energy=%.1f fuel=%.1f" % [r.ship.energy, r.ship.fuel])
+
+	r.ship.energy = 0.0
+	r.skills[0]["cd"] = 0.0
+	var fuel_zero: float = r.ship.fuel
+	r.cast_skill(0)
+	_check("蓝条不足时技能无法释放且不扣燃料",
+		absf(r.ship.energy) < 0.01 and absf(r.ship.fuel - fuel_zero) < 0.01
+		and absf(float(r.skills[0]["cd"])) < 0.01)
+
+	r.ship.energy = 10.0
+	r.ship.step(1.0, Vector2.ZERO, false)
+	_check("蓝条每秒回复 2.5", absf(r.ship.energy - (10.0 + EG.SHIP_ENERGY_REGEN)) < 0.02,
+		"energy=%.2f" % r.ship.energy)
+
+	var z := r.make_zone("safe", r.ship.position)
+	r.safe_zone = z
+	r.ship.fuel = 100.0
+	r.ship.energy = 5.0
+	r._zone_checks()
+	_check("安全区只补 10% 燃料并回满蓝条",
+		absf(r.ship.fuel - (100.0 + r.ship.fuel_max * 0.10)) < 0.01
+		and absf(r.ship.energy - r.ship.energy_max) < 0.01,
+		"fuel=%.1f energy=%.1f" % [r.ship.fuel, r.ship.energy])
+	_kill(r)
+
+func _test_checkpoint() -> void:
+	var r := _new_run(181)
+	_clear_arena(r)
+	r.galaxy.bodies.clear()
+	r.ship.position = Vector2.ZERO
+	r.route.next_checkpoint = 0
+	r._spawn_next_checkpoint(false)
+	var cp: Zone = r.checkpoint_zone
+	_check("检查站按路线节点生成且带段索引",
+		cp != null and r.checkpoint_leg == 2 and r.route.has_checkpoint_at(2),
+		"leg=%d" % r.checkpoint_leg)
+	var leg: int = r.checkpoint_leg
+	r.ship.position = cp.position
+	r.ship.vel = Vector2.ZERO
+	r.ship.fuel = 30.0
+	r.ship.energy = 10.0
+	r.ship.boost_meter = 0.0
+	r.ship.shield = 5.0
+	r.tokens = 2
+	# 一个“这一段”的敌人（已被游标消费）+ 一个更早的敌人：检查站导弹都要清掉。
+	r.route.next_enemy = leg
+	var e := _make_enemy(r, cp.position + Vector2(0, -900))
+	e.route_index = leg
+	var old := _make_enemy(r, cp.position + Vector2(900, 0))
+	old.route_index = maxi(0, leg - 1)
+	r.current_enemy = e
+	r._zone_checks()
+	_check("进入检查站回满燃料/蓝条/加力槽",
+		absf(r.ship.fuel - r.ship.fuel_max) < 0.01 and absf(r.ship.energy - r.ship.energy_max) < 0.01
+		and absf(r.ship.boost_meter - r.ship.boost_cap) < 0.01,
+		"fuel=%.1f energy=%.1f boost=%.1f" % [r.ship.fuel, r.ship.energy, r.ship.boost_meter])
+	_check("检查站导弹击毁已经刷新的敌人", r.enemies.is_empty() and r.current_enemy == null,
+		"enemies=%d" % r.enemies.size())
+	_check("进入检查站跳过旧路线游标",
+		r.route.next_enemy == leg + 1 and r.depth >= leg + 2,
+		"next=%d depth=%d" % [r.route.next_enemy, r.depth])
+	_check("进入检查站隐藏威胁信息", r.player_hidden and r.checkpoint_inside)
+
+	r.ship.shield = 4.0
+	_check("检查站花 1 代币修满护盾",
+		r.repair_at_checkpoint() and absf(r.ship.shield - r.ship.shield_max) < 0.01 and r.tokens == 1,
+		"tokens=%d shield=%.1f" % [r.tokens, r.ship.shield])
+	_check("护盾已满时不再扣代币", not r.repair_at_checkpoint() and r.tokens == 1)
+
+	var old_leg: int = r.checkpoint_leg
+	r.ship.position = cp.position + Vector2(5000, 0)
+	r._zone_checks()
+	_check("离开检查站后刷新下一个信标",
+		not r.checkpoint_inside and r.checkpoint_zone != null and r.checkpoint_zone != cp
+		and r.checkpoint_leg > old_leg,
+		"leg=%d" % r.checkpoint_leg)
+	_check("下一个检查站使用路线预置点",
+		r.checkpoint_zone != null
+		and r.checkpoint_zone.position.distance_to(r.route.checkpoint_at(r.checkpoint_leg)) < 1500.0)
+	_kill(r)
+
+func _test_checkpoint_frenzy() -> void:
+	var r := _new_run(182)
+	_clear_arena(r)
+	r.galaxy.bodies.clear()
+	r.route.next_checkpoint = 0
+	r._spawn_next_checkpoint(false)
+	var cp: Zone = r.checkpoint_zone
+	r.ship.position = cp.position + Vector2(EG.CHECKPOINT_ENRAGE_RANGE - 200.0, 0)
+	r.ship.vel = Vector2.ZERO
+	_check("接近检查站触发狂暴状态", r.checkpoint_frenzy())
+	var e := _make_enemy(r, r.ship.position + Vector2(0, -800))
+	e.reveal(true)
+	e.step(dt)
+	_check("普通敌人在检查站外围更狂暴（射速更快、显示狂暴）",
+		e.enraged and absf(e._fire_delay(2.0) - 2.0 / EG.CHECKPOINT_ENEMY_RATE_MULT) < 0.001
+		and e.display_name().ends_with("狂暴"),
+		"delay=%.2f name=%s" % [e._fire_delay(2.0), e.display_name()])
+	var d := _make_drone(r, r.ship.position + Vector2(900, 0), PI)
+	d.step(dt)
+	_check("小型无人机在检查站外围更狂暴（提速）",
+		d.enraged and d.vel.length() > EG.DRONE_SPEED * 1.1,
+		"v=%.1f" % d.vel.length())
+	r.ship.position = cp.position + Vector2(EG.CHECKPOINT_ENRAGE_RANGE + 500.0, 0)
+	e.step(dt)
+	_check("离开检查站外围后解除狂暴", not e.enraged and not r.checkpoint_frenzy())
 	_kill(r)
 
 func _test_inventory_and_upgrades() -> void:
@@ -813,12 +950,16 @@ func _test_skills() -> void:
 	_clear_arena(r)
 	r.ship.position = Vector2.ZERO
 	r.ship.fuel = r.ship.fuel_max
+	r.ship.energy = r.ship.energy_max
 	r.skills = [{"id": "pulse", "level": 1, "cd": 0.0}]
 	var e := _make_enemy(r, Vector2(0, -2200))
 	var m := r.spawn_enemy_missile(e, Vector2(0, 220), 0.0)
 	m.source = null
+	var fuel_before: float = r.ship.fuel
 	r.cast_skill(0)
-	_check("脉冲消耗 10 燃料", absf(r.ship.fuel - (r.ship.fuel_max - 10.0)) < 0.01, "fuel=%.1f" % r.ship.fuel)
+	_check("脉冲消耗 10 蓝条、不消耗燃料",
+		absf(r.ship.energy - (r.ship.energy_max - 10.0)) < 0.01 and absf(r.ship.fuel - fuel_before) < 0.01,
+		"energy=%.1f fuel=%.1f" % [r.ship.energy, r.ship.fuel])
 	_check("脉冲使导弹脱锁", not m.is_locked())
 	_check("脉冲冲量 200", absf(m.vel.length() - 200.0) < 12.0, "v=%.1f" % m.vel.length())
 	_check("脉冲冷却 5s", absf(float(r.skills[0]["cd"]) - 5.0) < 0.01)
@@ -1076,6 +1217,7 @@ func _test_spawning() -> void:
 		r.enemies.clear()
 		r.current_enemy = null
 	r.safe_zone = null
+	_force_active_safe(r)
 	var expected_safe := r.route.safe_at(r.route.next_safe)
 	r._spawn_safe_respawn()
 	var ok_zone := false
@@ -1202,6 +1344,12 @@ func _test_route() -> void:
 	var path_ok := true
 	var path_bodies := 0
 	var safe_clear := 1.0e9
+	var checkpoint_clear := 1.0e9
+	var checkpoint_ok := true
+	var checkpoints := 0
+	var active_safes := 0
+	var gap := 0
+	var max_gap := 0
 	var prev_enemy: Vector2 = route.origin
 	var first_enc := true
 	for enc in route.encounters:
@@ -1212,9 +1360,32 @@ func _test_route() -> void:
 		var safe_lat: float = absf(safe_rel.cross(dir))
 		if t <= 0.05 or t >= 0.95 or safe_lat > 650.0:
 			safe_between = false
-		safe_clear = minf(safe_clear, enc["safe"].distance_to(enc["enemy"]))
-		if not first_enc:
-			safe_clear = minf(safe_clear, enc["safe"].distance_to(prev_enemy))
+		var has_cp: bool = bool(enc["has_checkpoint"])
+		var safe_on: bool = bool(enc["safe_active"])
+		if has_cp:
+			checkpoints += 1
+			gap = 0
+			var crel: Vector2 = enc["checkpoint"] - prev_enemy
+			var ct: float = crel.dot(dir) / maxf(seg.length(), 1.0)
+			var clat: float = absf(crel.cross(dir))
+			checkpoint_clear = minf(checkpoint_clear, enc["checkpoint"].distance_to(enc["enemy"]))
+			checkpoint_clear = minf(checkpoint_clear, enc["checkpoint"].distance_to(prev_enemy))
+			if absf(ct - RunRoute.CHECKPOINT_T) > 0.03 or clat < 400.0:
+				checkpoint_ok = false
+			if enc["checkpoint"].distance_to(enc["safe"]) < EG.ZONE_RADIUS * 2.0 \
+					or enc["checkpoint"].distance_to(enc["shop"]) < EG.ZONE_RADIUS * 2.0:
+				checkpoint_ok = false
+			if safe_on:
+				checkpoint_ok = false
+		elif safe_on:
+			active_safes += 1
+			gap = 0
+			safe_clear = minf(safe_clear, enc["safe"].distance_to(enc["enemy"]))
+			if not first_enc:
+				safe_clear = minf(safe_clear, enc["safe"].distance_to(prev_enemy))
+		else:
+			gap += 1
+			max_gap = maxi(max_gap, gap)
 		var shop_lat: float = absf((enc["shop"] - prev_enemy).cross(dir))
 		if shop_lat <= safe_lat + 300.0:
 			shop_farther = false
@@ -1232,17 +1403,28 @@ func _test_route() -> void:
 					or blat > RunRoute.PATH_BODY_OFFSET_MAX + 1.0:
 				path_ok = false
 			var zone_need: float = EG.ZONE_RADIUS + br + EG.BODY_CONTENT_MARGIN
-			if bp.distance_to(enc["safe"]) < zone_need - 0.5 or bp.distance_to(enc["shop"]) < zone_need - 0.5:
+			if bool(enc["safe_active"]) and bp.distance_to(enc["safe"]) < zone_need - 0.5:
+				path_ok = false
+			if bp.distance_to(enc["shop"]) < zone_need - 0.5:
+				path_ok = false
+			if has_cp and bp.distance_to(enc["checkpoint"]) < zone_need - 0.5:
 				path_ok = false
 			var enemy_need: float = EG.TURRET_RADIUS + br + EG.BODY_CONTENT_MARGIN
 			if bp.distance_to(prev_enemy) < enemy_need - 0.5 or bp.distance_to(enc["enemy"]) < enemy_need - 0.5:
 				path_ok = false
 		first_enc = false
 		prev_enemy = enc["enemy"]
-	_check("两个敌人位置之间必有安全区", safe_between)
+	_check("安全区最多间隔两个敌人（不会连续两段没有休整点）", max_gap <= 1, "max_gap=%d" % max_gap)
+	_check("路线至少有一个可用安全区", active_safes >= 1, "n=%d" % active_safes)
 	# 安全区圆心到相邻敌人预置点 >= 1150 时，安全区贴图（R280）与炮塔外壳（R420）
 	# 之间才留有 450px 以上的空隙，不会出现“安全区就开在敌人旁边”。
 	_check("安全区离两侧敌人都足够远", safe_clear >= 1140.0, "min=%.0f" % safe_clear)
+	_check("检查站每 3 段出现一次",
+		checkpoints >= 3 and bool(route.encounters[2]["has_checkpoint"])
+		and bool(route.encounters[5]["has_checkpoint"]),
+		"n=%d" % checkpoints)
+	_check("检查站离两侧敌人都足够远", checkpoint_clear >= 1140.0, "min=%.0f" % checkpoint_clear)
+	_check("检查站位于段中点、与安全区/商店分列两侧", checkpoint_ok)
 	_check("商店比安全区离路线更远", shop_farther)
 	_check("每段路线经过某个天体的引力圈", body_near)
 	_check("两个敌人之间的空白路径会生成加速天体", path_bodies >= 1, "n=%d" % path_bodies)
@@ -1324,7 +1506,9 @@ func _test_body_clearance() -> void:
 	_check("新天体不会生成在安全区上", not r4.galaxy.body_fits(zpos, 300.0, 400.0, true))
 	_check("天体最终落地校验拒绝内容区", r4.galaxy._add_body(zpos, 300.0, "planet", 1, false) == null)
 	_check("安全区之外仍能落天体", r4.galaxy.body_fits(Vector2(100000, 100000), 300.0, 400.0, true))
-	_check("路线预置安全点预留了天体空间", not r4.galaxy.body_fits(r4.route.safe_at(1), 300.0, 400.0, true))
+	var active_safe_idx: int = _force_active_safe(r4)
+	_check("路线预置安全点预留了天体空间",
+		not r4.galaxy.body_fits(r4.route.safe_at(active_safe_idx), 300.0, 400.0, true))
 	_check("玩家所在位置不会突然生成天体", not r4.galaxy.body_fits(r4.ship.position + Vector2(500, 0), 300.0, 400.0, true))
 	_kill(r4)
 
@@ -1373,6 +1557,7 @@ func _test_rest_zone_refresh() -> void:
 		r.safe_zone == null and r.shop_zone == null,
 		"safe=%s shop=%s" % [str(r.safe_zone != null), str(r.shop_zone != null)])
 
+	_force_active_safe(r)
 	var planned_safe: Vector2 = r.route.safe_at(r.route.next_safe)
 	var planned_shop: Vector2 = r.route.shop_at(r.route.next_shop)
 	var e := _make_enemy(r, Vector2(0, -900))
@@ -1421,6 +1606,9 @@ func _test_rest_zone_refresh() -> void:
 		"shop=%s" % str(r.shop_zone != null))
 
 	# 在安全区内击败敌人：同样挂起，离开时立刻补下一个。
+	if r.safe_zone == null:
+		_force_active_safe(r)
+		r._spawn_safe_respawn()
 	var safe_pos2: Vector2 = r.safe_zone.position
 	r.ship.position = safe_pos2
 	r._zone_checks()
@@ -1430,6 +1618,7 @@ func _test_rest_zone_refresh() -> void:
 	r.kill_enemy(e3)
 	_check("在安全区内击败敌人不会抽走当前安全区",
 		r.safe_zone == old_safe and r.pending_safe_refresh)
+	_force_active_safe(r)
 	r.ship.position = safe_pos2 + Vector2(8000, 0)
 	r._zone_checks()
 	_check("离开安全区后立即补上下一个安全区",

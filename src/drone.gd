@@ -16,6 +16,8 @@ var locked := true
 var lost := false
 ## 木马协议：被脉冲反向骇入后，以 560 px/s 直撞主敌人并造成 15 伤害。
 var hacked := false
+## 玩家靠近检查站时无人机也会狂暴：更快、转向略强。
+var enraged := false
 var dead := false
 var _lock_elapsed := 0.0
 var _drift_t := 0.0
@@ -25,12 +27,14 @@ var _t := 0.0
 var _sprite: Sprite2D
 var _glow: Sprite2D
 var _trail: CPUParticles2D
+var _glow_base := Color.WHITE
 
 func _ready() -> void:
 	z_index = 14
 	_glow = Assets.world_sprite("ship_glow", true)
 	_glow.scale = Vector2.ONE * 0.34
 	_glow.modulate = Color(0.62, 0.42, 1.0, 0.5)
+	_glow_base = _glow.modulate
 	add_child(_glow)
 	_sprite = Assets.world_sprite("drone")
 	add_child(_sprite)
@@ -55,6 +59,8 @@ func step(delta: float) -> void:
 	if dead:
 		return
 	_t += delta
+	enraged = run != null and run.checkpoint_frenzy()
+	var spd: float = speed * (EG.CHECKPOINT_DRONE_SPEED_MULT if enraged else 1.0)
 
 	# 安全区/商店的驱离场：靠近时把机头硬掰向外，贴到本体则当场解体。
 	var warded := _zone_ward(delta)
@@ -95,8 +101,9 @@ func step(delta: float) -> void:
 		var cur := vel.angle()
 		var desired := (target - position).angle()
 		var diff := wrapf(desired - cur, -PI, PI)
-		var max_step := EG.DRONE_TURN * delta
-		vel = Vector2.RIGHT.rotated(cur + clampf(diff, -max_step, max_step)) * speed
+		var turn := EG.DRONE_TURN * (EG.CHECKPOINT_DRONE_TURN_MULT if enraged else 1.0)
+		var max_step := turn * delta
+		vel = Vector2.RIGHT.rotated(cur + clampf(diff, -max_step, max_step)) * spd
 
 	position += vel * delta
 	_push_out()
@@ -150,14 +157,19 @@ func _visual() -> void:
 	rotation = vel.angle()
 	if _glow != null:
 		if hacked:
-			_glow.modulate.a = 0.75
+			_glow.modulate = Color(1.0, 0.5, 0.8, 0.75)
+		elif enraged:
+			_glow.modulate = Color(1.0, 0.35, 0.3, 0.16 + 0.06 * sin(_t * 8.0))
 		else:
-			_glow.modulate.a = 0.12 if lost else 0.42 + 0.12 * sin(_t * 10.0)
+			_glow.modulate = Color(_glow_base.r, _glow_base.g, _glow_base.b,
+				0.12 if lost else 0.42 + 0.12 * sin(_t * 10.0))
 	if _sprite != null:
 		if hacked:
 			_sprite.modulate = Color(1.0, 0.62, 0.85, 1.0)
 		elif lost:
 			_sprite.modulate = Color(0.62, 0.54, 0.78, 1.0)
+		elif enraged:
+			_sprite.modulate = Color(1.0, 0.5, 0.45, 1.0)
 		else:
 			_sprite.modulate = Color(1, 1, 1, 1)
 

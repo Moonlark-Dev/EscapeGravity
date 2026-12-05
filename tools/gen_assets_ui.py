@@ -463,6 +463,9 @@ def bar_fill(name):
     elif name == "fuel":
         c0, c1 = MINT, (198, 246, 112)
         top = (215, 255, 195)
+    elif name == "energy":
+        c0, c1 = (56, 122, 255), (86, 208, 255)
+        top = (196, 236, 255)
     elif name == "boost":
         c0, c1 = (255, 108, 58), AMBER
         top = (255, 220, 160)
@@ -1090,6 +1093,15 @@ def ic_hud_fuel(A):
     A.dot((56, 52), 4.0, C((230, 255, 245), 120))
 
 
+def ic_hud_energy(A):
+    # 蓝条图标：闪电。与绿色燃料水滴、琥珀加力双箭头区分。
+    bolt = [(70, 26), (40, 68), (60, 68), (52, 102), (88, 56), (66, 56)]
+    A.poly(bolt, C((80, 190, 255), 255), 4.2, fill=C((18, 40, 86), 180))
+    A.poly([(66, 38), (50, 62), (62, 62), (58, 88), (78, 60), (66, 60)],
+           C((210, 240, 255), 210), 1.6, close=True)
+    A.dot((64, 64), 3.0, C((235, 250, 255), 220))
+
+
 def ic_hud_boost(A):
     A.line([(36, 76), (64, 46), (92, 76)], C(AMBER, 255), 6.0)
     A.line([(36, 102), (64, 72), (92, 102)], C(AMBER, 255), 6.0)
@@ -1113,6 +1125,7 @@ def icon64(name, size):
         "icon_shield.png": (ic_shield, CYAN),
         "icon_exp.png": (ic_exp, PURPLE),
         "icon_fuel.png": (ic_hud_fuel, MINT),
+        "icon_energy.png": (ic_hud_energy, (80, 190, 255)),
         "icon_boost.png": (ic_hud_boost, AMBER),
         "icon_crosshair.png": (ic_hud_crosshair, (255, 90, 80)),
     }
@@ -1463,7 +1476,7 @@ def build_all():
     put("button_pressed_9p.png", button_9p("pressed"))
     put("button_disabled_9p.png", button_9p("disabled"))
     put("bar_bg_9p.png", bar_bg_9p())
-    for n in ("shield", "exp", "fuel", "boost", "hp"):
+    for n in ("shield", "exp", "fuel", "energy", "boost", "hp"):
         put("bar_fill_%s.png" % n, bar_fill(n))
     put("radar_plate.png", radar_plate())
     put("radar_sweep.png", radar_sweep())
@@ -1482,7 +1495,8 @@ def build_all():
     for name, (fn, col) in icon_drawings().items():
         put(name + ".png", make_icon(name, 128, fn, col))
     put("icon_token.png", make_icon("icon_token", 96, ic_token, MAGENTA))
-    for n in ("icon_shield.png", "icon_exp.png", "icon_fuel.png", "icon_boost.png", "icon_crosshair.png"):
+    for n in ("icon_shield.png", "icon_exp.png", "icon_fuel.png", "icon_energy.png",
+              "icon_boost.png", "icon_crosshair.png"):
         put(n, icon64(n, 64))
     put("vignette.png", vignette())
     put("letterbox_glow.png", letterbox_glow())
@@ -1501,7 +1515,8 @@ MANIFEST_UI = [
     ("button_pressed_9p.png", (96, 96)), ("button_disabled_9p.png", (96, 96)),
     ("bar_bg_9p.png", (48, 24)),
     ("bar_fill_shield.png", (64, 16)), ("bar_fill_exp.png", (64, 16)),
-    ("bar_fill_fuel.png", (64, 16)), ("bar_fill_boost.png", (64, 16)),
+    ("bar_fill_fuel.png", (64, 16)), ("bar_fill_energy.png", (64, 16)),
+    ("bar_fill_boost.png", (64, 16)),
     ("bar_fill_hp.png", (64, 16)),
     ("radar_plate.png", (320, 320)), ("radar_sweep.png", (320, 320)),
     ("radar_player.png", (28, 28)), ("radar_zone.png", (24, 24)),

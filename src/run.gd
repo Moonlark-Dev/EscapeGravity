@@ -30,6 +30,11 @@ var anchors: Array = []
 
 var safe_zone: Zone = null
 var shop_zone: Zone = null
+## 检查站：永久标记的特殊安全区，进入后清掉已经刷新的敌人并跳过旧路线节点。
+var checkpoint_zone: Zone = null
+var checkpoint_inside := false
+var checkpoint_leg := -1
+var _checkpoint_enrage_warned := false
 var current_enemy: Enemy = null
 var shop_open := false
 var shop_inside := false
@@ -147,10 +152,26 @@ func _initial_spawn() -> void:
 	shop_zone = make_zone("shop", _place_zone_point(shop_pos))
 	shop_route_leg = route.next_shop - 1
 	shop_bound_depth = depth
+	_spawn_next_checkpoint(false)
 	spawn_enemy()
 	if hud != null:
 		hud.toast("引力捕获完成 · 深度 1", EG.C_CYAN, 2.6)
 		tutorial_timer = 2.0
+
+## 预先物化下一个检查站：它从出现起就一直显示在雷达和方位标记上，
+## 玩家可以随时脱离战斗、一路逃到那里。
+func _spawn_next_checkpoint(announce: bool = true) -> void:
+	if route == null:
+		return
+	var idx: int = route.next_checkpoint_from(route.next_checkpoint)
+	route.next_checkpoint = idx + 1
+	checkpoint_leg = idx
+	var p: Vector2 = _place_zone_point(route.checkpoint_at(idx))
+	checkpoint_zone = make_zone("checkpoint", p)
+	if announce and hud != null:
+		hud.toast("检查站信标已同步 · 靠近时敌人会狂暴", Color(0.55, 0.82, 1.0), 3.0)
+		hud.emphasize_radar()
+	Audio.play("sfx_safezone", -9.0)
 
 # ---------------------------------------------------------------- nodes
 
@@ -239,6 +260,7 @@ func simulate(delta: float) -> void:
 	var boost := _read_boost()
 	_handle_gameplay_keys()
 	_update_timers(delta)
+	_checkpoint_state_tick()
 
 	if not no_stream:
 		galaxy.ensure_around(ship.position)
@@ -300,6 +322,16 @@ func _process(delta: float) -> void:
 		if camera != null:
 			camera.offset = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake * 9.0 * Store.screenshake
 
+func _checkpoint_state_tick() -> void:
+	var frenzy: bool = checkpoint_frenzy()
+	if frenzy and not _checkpoint_enrage_warned:
+		_checkpoint_enrage_warned = true
+		if hud != null:
+			hud.toast("已进入检查站外围 · 敌人与无人机进入狂暴", EG.C_MAGENTA, 2.8)
+		Audio.play("sfx_alarm", -6.0)
+	elif not frenzy:
+		_checkpoint_enrage_warned = false
+
 func _update_timers(delta: float) -> void:
 	safe_timer = maxf(0.0, safe_timer - delta)
 	next_enemy_timer = maxf(0.0, next_enemy_timer - delta)
@@ -336,7 +368,11 @@ func _handle_gameplay_keys() -> void:
 	if Input.is_action_just_pressed("skill_2"):
 		cast_skill(1)
 	if Input.is_action_just_pressed("use_item"):
-		use_item_slot(selected_item)
+		# 检查站内 F/X 用于花代币修盾；离开站体后恢复为使用道具。
+		if checkpoint_inside:
+			repair_at_checkpoint()
+		else:
+			use_item_slot(selected_item)
 	if Input.is_action_just_pressed("item_next"):
 		select_item_slot((selected_item + 1) % maxi(1, inventory.size()))
 	if Input.is_action_just_pressed("item_prev"):
@@ -363,13 +399,27 @@ func gravity_at(pos: Vector2) -> Vector2:
 	return galaxy.gravity_at(pos, false)
 
 func gravity_ship_at(pos: Vector2) -> Vector2:
-	# 安全区是驻留口袋：整个影响圈（而不只是圈内）都平衡局部天体引力，
+	# 安全区/检查站是驻留口袋：整个影响圈（而不只是圈内）都平衡局部天体引力，
 	# 否则靠近恒星的进站路线会被恒星引力甩出去。导弹没有这套保护。
-	if safe_zone != null and safe_zone.active:
-		var influence: float = safe_zone.clearance_radius() + EG.ZONE_INFLUENCE_EXTRA
-		if safe_zone.position.distance_to(pos) < influence:
+	for z in rest_zones():
+		var influence: float = z.clearance_radius() + EG.ZONE_INFLUENCE_EXTRA
+		if z.position.distance_to(pos) < influence:
 			return Vector2.ZERO
 	return galaxy.gravity_at(pos, true)
+
+## 当前生效的休整点（安全区 + 检查站；商店不是捕获井）。
+func rest_zones() -> Array:
+	var out: Array = []
+	if safe_zone != null and is_instance_valid(safe_zone) and safe_zone.active:
+		out.append(safe_zone)
+	if checkpoint_zone != null and is_instance_valid(checkpoint_zone) and checkpoint_zone.active:
+		out.append(checkpoint_zone)
+	return out
+
+func checkpoint_frenzy() -> bool:
+	if checkpoint_zone == null or not is_instance_valid(checkpoint_zone) or not checkpoint_zone.active:
+		return false
+	return ship.position.distance_to(checkpoint_zone.position) <= EG.CHECKPOINT_ENRAGE_RANGE
 
 func screen_rect() -> Rect2:
 	var center := camera.get_screen_center_position() if camera != null else Vector2.ZERO
@@ -419,6 +469,7 @@ func spawn_enemy() -> void:
 	var kind := enemy_kind_for_depth(depth)
 	var elite := is_elite_depth(depth)
 	var e := _make_attacker(kind, elite)
+	e.route_index = route.next_enemy if route != null else -1
 	e.position = _next_enemy_position(e)
 	world.add_child(e)
 	enemies.append(e)
@@ -427,6 +478,7 @@ func spawn_enemy() -> void:
 	if kind == "twin":
 		# 双子中继站：成对刷新、共享公转中心，间距 750px。
 		var partner := _make_attacker(kind, elite)
+		partner.route_index = e.route_index
 		e.twin = partner
 		partner.twin = e
 		e.twin_leader = true
@@ -625,6 +677,8 @@ func _enemy_spawn_blocked(p: Vector2, e: Enemy) -> bool:
 		return true
 	if safe_zone != null and safe_zone.active and p.distance_to(safe_zone.position) < safe_zone.clearance_radius() + e.radius + EG.ZONE_ENEMY_CLEAR:
 		return true
+	if checkpoint_zone != null and checkpoint_zone.active and p.distance_to(checkpoint_zone.position) < checkpoint_zone.clearance_radius() + e.radius + EG.ZONE_ENEMY_CLEAR:
+		return true
 	if shop_zone != null and shop_zone.active and p.distance_to(shop_zone.position) < shop_zone.radius + e.radius + EG.ZONE_ENEMY_CLEAR:
 		return true
 	return false
@@ -661,6 +715,14 @@ func _update_spawns(delta: float) -> void:
 
 func _spawn_safe_respawn() -> void:
 	var p := _next_route_safe()
+	if p == Vector2.ZERO and route != null:
+		# 1.5.0：安全区可能间隔两个敌人。这一段按路线设计没有休整点，
+		# 不拿随机点兜底，等下一次击杀再消耗下一段。
+		safe_zone = null
+		pending_safe_refresh = false
+		if hud != null:
+			hud.toast("这一段没有安全区 · 继续深入", EG.C_AMBER, 2.4)
+		return
 	var clear := EG.ZONE_RADIUS + EG.BODY_CONTENT_MARGIN
 	if p == Vector2.ZERO:
 		p = galaxy.find_unexplored_point(ship.position, 700.0, EG.SAFE_FUEL_DIST, clear)
@@ -671,7 +733,7 @@ func _spawn_safe_respawn() -> void:
 	player_hidden = false
 	pending_safe_refresh = false
 	if hud != null:
-		hud.toast("安全区信号已同步", EG.C_MINT, 2.2)
+		hud.toast("安全区信号已同步 · 燃料 +10% · 能量回满", EG.C_MINT, 2.2)
 		hud.emphasize_radar()
 	Audio.play("sfx_safezone", -6.0)
 
@@ -702,7 +764,7 @@ func _clear_zone_of_enemies(p: Vector2) -> Vector2:
 ## Safe zones and shops must not overlap each other either.
 func _clear_zone_of_other_zones(p: Vector2) -> Vector2:
 	var need: float = EG.ZONE_RADIUS * 2.0 + EG.BODY_CONTENT_MARGIN
-	for z in [safe_zone, shop_zone]:
+	for z in [safe_zone, shop_zone, checkpoint_zone]:
 		if z == null or not is_instance_valid(z) or not z.active:
 			continue
 		var d := p.distance_to(z.position)
@@ -731,11 +793,15 @@ func _spawn_shop_respawn() -> void:
 func _next_route_safe() -> Vector2:
 	if route == null:
 		return Vector2.ZERO
+	var idx: int = route.next_safe
 	var before := route.encounters.size()
-	var p: Vector2 = route.safe_at(route.next_safe)
+	var p: Vector2 = route.safe_at(idx)
+	var active: bool = route.safe_active_at(idx)
 	route.next_safe += 1
 	if route.encounters.size() != before:
 		galaxy.apply_route_bodies()
+	if not active:
+		return Vector2.ZERO
 	return _clear_body_point(p, EG.ZONE_RADIUS + EG.BODY_CONTENT_MARGIN)
 
 func _next_route_shop() -> Vector2:
@@ -785,9 +851,10 @@ func _spawn_meteor() -> void:
 func _can_spawn_drones() -> bool:
 	if state != State.PLAYING or player_hidden:
 		return false
-	if safe_zone != null and is_instance_valid(safe_zone) and safe_zone.active \
-			and is_on_screen(safe_zone.position, safe_zone.clearance_radius()):
-		return false
+	var rest: Array = rest_zones()
+	for z in rest:
+		if is_on_screen(z.position, z.clearance_radius()):
+			return false
 	if shop_zone != null and is_instance_valid(shop_zone) and shop_zone.active \
 			and is_on_screen(shop_zone.position, shop_zone.radius):
 		return false
@@ -1618,13 +1685,13 @@ func cast_skill(slot: int) -> void:
 		Audio.play("sfx_ui_click", -16.0, 0.7)
 		return
 	var data: Dictionary = Defs.SKILLS[s["id"]]
-	var cost: float = float(data["fuel"]) * eco_cruise
-	if ship.fuel < cost:
+	var cost: float = float(data["energy"])
+	if ship.energy < cost:
 		if hud != null:
-			hud.toast("燃料不足，无法释放" + str(data["name"]), EG.C_AMBER, 1.8)
+			hud.toast("能量不足，无法释放" + str(data["name"]), Color(0.55, 0.85, 1.0), 1.8)
 		Audio.play("sfx_ui_click", -14.0, 0.6)
 		return
-	ship.fuel -= cost
+	ship.energy -= cost
 	s["cd"] = float(data["cd"])
 	var lv := int(s["level"])
 	match s["id"]:
@@ -1916,7 +1983,7 @@ func _resume_play() -> void:
 		return
 	if pending_levels > 0:
 		begin_levelup()
-	elif player_hidden and safe_zone != null and safe_zone.entered:
+	elif player_hidden:
 		state = State.PLAYING
 		if hud != null:
 			hud.clear_overlay()
@@ -1998,6 +2065,11 @@ func _zone_checks() -> void:
 			_enter_safe()
 		elif safe_zone.entered and not safe_zone.inside(ship.position):
 			_leave_safe()
+	if checkpoint_zone != null and is_instance_valid(checkpoint_zone) and checkpoint_zone.active:
+		if not checkpoint_inside and checkpoint_zone.inside(ship.position):
+			_enter_checkpoint()
+		elif checkpoint_inside and not checkpoint_zone.inside(ship.position):
+			_leave_checkpoint()
 	if shop_zone != null and shop_zone.active:
 		if not shop_open and not shop_inside and shop_zone.inside(ship.position):
 			_open_shop()
@@ -2008,7 +2080,8 @@ func _enter_safe() -> void:
 	safe_zone.entered = true
 	safe_zone.set_entered(true)
 	player_hidden = true
-	ship.fuel = ship.fuel_max
+	# 1.5.0：安全区只补燃料槽的 10%，蓝条回满；完整补给在检查站。
+	ship.refill_safe()
 	for m in missiles.duplicate():
 		if not m.dead:
 			Fx.sparks(fx_layer, m.position, Color(0.5, 1.0, 0.9, 0.7), 4, 70.0)
@@ -2019,7 +2092,7 @@ func _enter_safe() -> void:
 	meteors.clear()
 	Audio.play("sfx_safezone", -3.0)
 	if hud != null:
-		hud.toast("进入安全区 · 燃料已补满", EG.C_MINT, 2.6)
+		hud.toast("进入安全区 · 燃料 +%d%% · 能量回满" % roundi(EG.SAFE_FUEL_REFILL_RATIO * 100.0), EG.C_MINT, 2.6)
 		hud.set_info_hidden(true)
 		hud.set_safe_mode(true)
 	# 安全区是唯一的升级点：把游玩中攒下的次数在这里一次开出来。
@@ -2039,6 +2112,134 @@ func _leave_safe() -> void:
 	# 安全区里击败过敌人：刷新被挂起，离开的同一帧补上新的安全区。
 	if pending_safe_refresh:
 		_spawn_safe_respawn()
+
+# ---------------------------------------------------------------- checkpoint
+
+## 进入检查站：燃料/蓝条全满、导弹与陨石清空、站体发射导弹击毁已经刷新的
+## 敌人，并把路线游标推到检查站所在段（之前的敌人/商店/安全区全部跳过）。
+func _enter_checkpoint() -> void:
+	checkpoint_inside = true
+	checkpoint_zone.entered = true
+	checkpoint_zone.set_entered(true)
+	player_hidden = true
+	ship.refill_checkpoint()
+	ship.boost_full()
+	for m in missiles.duplicate():
+		if not m.dead:
+			m.remove()
+	missiles.clear()
+	for met in meteors.duplicate():
+		remove_meteor(met, false)
+	meteors.clear()
+	var leg_enemy_wiped: bool = current_enemy != null and checkpoint_leg >= 0 \
+		and current_enemy.route_index == checkpoint_leg
+	var cleared: int = _checkpoint_fire()
+	_skip_route_to_checkpoint(checkpoint_leg, leg_enemy_wiped)
+	# 旧安全区/商店属于被跳过的路线：立刻挪到新游标前方，不能留在身后。
+	var was_hidden: bool = player_hidden
+	_refresh_rest_zones()
+	player_hidden = was_hidden
+	safe_timer = EG.CHECKPOINT_CLEAR_SAFE_TIME
+	next_enemy_timer = EG.CHECKPOINT_CLEAR_SAFE_TIME
+	Audio.play("sfx_safezone", -2.0)
+	Audio.play("sfx_explosion_big", -6.0)
+	if hud != null:
+		hud.toast("检查站已接管空域 · 燃料/能量回满 · 击毁 %d 个目标" % cleared, Color(0.55, 0.85, 1.0), 3.0)
+		hud.set_info_hidden(true)
+		hud.set_safe_mode(true)
+		hud.flash(Color(0.5, 0.8, 1.0, 0.3), 0.3)
+	if pending_levels > 0 and state == State.PLAYING:
+		begin_levelup()
+
+func _leave_checkpoint() -> void:
+	player_hidden = false
+	checkpoint_inside = false
+	var z := checkpoint_zone
+	checkpoint_zone = null
+	if z != null and is_instance_valid(z):
+		z.remove()
+	Audio.play("sfx_ui_click", -10.0)
+	if hud != null:
+		hud.toast("离开检查站 · 下一个信标已标记", Color(0.55, 0.85, 1.0), 2.4)
+		hud.set_info_hidden(false)
+		hud.set_safe_mode(false)
+	_spawn_next_checkpoint(true)
+
+## 站体导弹：已经刷新的敌人逐个被点名击毁（不计击杀/深度，进度由游标跳跃接管）。
+## 返回击毁数量；视觉上的导弹由 `_checkpoint_strike_visual` 补上。
+func _checkpoint_fire() -> int:
+	var n := 0
+	for e in enemies.duplicate():
+		if e == null or not is_instance_valid(e) or e.dead:
+			continue
+		var pos: Vector2 = e.position
+		_checkpoint_strike_visual(pos)
+		e.remove()
+		enemies.erase(e)
+		if current_enemy == e:
+			current_enemy = null
+		n += 1
+		Fx.explosion(fx_layer, pos, 0.9, false)
+		Fx.explosion(fx_layer, pos, 0.5, false)
+	current_enemy = null if enemies.is_empty() else enemies[0]
+	if n > 0:
+		shake = maxf(shake, 0.8)
+	return n
+
+func _checkpoint_strike_visual(target_pos: Vector2) -> void:
+	if checkpoint_zone == null:
+		return
+	var start: Vector2 = checkpoint_zone.position
+	var spr := Assets.world_sprite("missile")
+	spr.position = start
+	spr.rotation = (target_pos - start).angle()
+	spr.scale = Vector2.ONE * 0.9
+	spr.z_index = 30
+	world.add_child(spr)
+	var tw := spr.create_tween()
+	tw.tween_property(spr, "position", target_pos, 0.18)
+	tw.tween_callback(func():
+		Fx.explosion(fx_layer, target_pos, 0.55, false)
+		spr.queue_free())
+
+## 路线游标跳到检查站所在段：之前的敌人/商店/安全区不再补刷。
+func _skip_route_to_checkpoint(leg: int, leg_enemy_wiped: bool) -> void:
+	if route == null or leg < 0:
+		return
+	var target := leg
+	if route.next_enemy > leg:
+		target = route.next_enemy
+	elif leg_enemy_wiped:
+		# 这一段敌人已经被检查站导弹击毁，下一场从更深处开始。
+		target = leg + 1
+	route.next_enemy = target
+	depth = maxi(depth, target + 1)
+	route.next_safe = maxi(route.next_safe, leg + 1)
+	route.next_shop = maxi(route.next_shop, leg)
+	if hud != null:
+		hud.toast("路线游标已推进到检查站 · 跳过 %d 个旧节点" % maxi(0, leg), Color(0.55, 0.85, 1.0), 2.6)
+
+## 检查站内用代币修盾：1 枚代币把护盾补满。
+func repair_at_checkpoint() -> bool:
+	if not checkpoint_inside or checkpoint_zone == null:
+		return false
+	if ship.shield >= ship.shield_max - 0.01:
+		if hud != null:
+			hud.toast("护盾已满", EG.C_CYAN, 1.6)
+		return false
+	if tokens < EG.CHECKPOINT_REPAIR_COST:
+		if hud != null:
+			hud.toast("代币不足 · 修盾需要 %d 枚" % EG.CHECKPOINT_REPAIR_COST, EG.C_MAGENTA, 1.8)
+		Audio.play("sfx_ui_click", -12.0, 0.6)
+		return false
+	tokens -= EG.CHECKPOINT_REPAIR_COST
+	ship.shield = ship.shield_max
+	Fx.text(fx_layer, ship.position + Vector2(0, -34), "护盾已修复", EG.C_CYAN, 20)
+	Fx.warp(fx_layer, ship.position, Color(0.5, 0.85, 1.0, 0.8))
+	Audio.play("sfx_upgrade", -4.0)
+	if hud != null:
+		hud.toast("花费 %d 代币 · 护盾已满" % EG.CHECKPOINT_REPAIR_COST, EG.C_CYAN, 2.0)
+	return true
 
 func _open_shop() -> void:
 	shop_open = true
@@ -2183,7 +2384,11 @@ func _check_fuel(delta: float) -> void:
 	if ship.fuel > 0.5:
 		fuel_dead_timer = 0.0
 		return
-	var safe_on_screen := safe_zone != null and is_on_screen(safe_zone.position, safe_zone.clearance_radius())
+	var safe_on_screen := false
+	for z in rest_zones():
+		if is_on_screen(z.position, z.clearance_radius()):
+			safe_on_screen = true
+			break
 	var has_fuel_item := has_item("fuel")
 	if safe_on_screen or has_fuel_item:
 		fuel_dead_timer = 0.0
@@ -2197,31 +2402,30 @@ func _check_fuel(delta: float) -> void:
 func assist_accel(s: PlayerShip, delta: float = 0.0) -> Vector2:
 	var acc := Vector2.ZERO
 	var input := _read_dir()
-	if player_hidden or (safe_zone != null and safe_zone.inside(s.position)):
-		# 高速进站：安全区扩张到 R280 后，辅助装置用足够强的反推把飞船
-		# 停在圈内，而不是让它在 0.4 秒里穿过去。但停靠完成（在圈内停稳
-		# 过一次）后必须立刻收手：玩家补满燃料要离开时，安全区不能再沿
-		# -vel 持续反推。旧实现会一直刹车，斜着出圈被压在 ~57 px/s、
-		# 十几秒里烧掉几十点燃料；现在停稳后 `docked` 置位，离开方向完全
-		# 不受力，进站刹车仍保留。
-		var z: Zone = safe_zone
-		if z != null:
-			var to_center: Vector2 = z.position - s.position
-			var dist: float = to_center.length()
-			var speed: float = s.vel.length()
-			if speed <= 12.0:
-				z.docked = true
-			if not z.docked and speed > 12.0 and dist > 1.0:
-				# 进站途中玩家明确朝圈外推进时照样放手，避免把人困住。
-				var leaving := false
-				if input.length() > 0.1:
-					leaving = input.normalized().dot(to_center.normalized()) < -0.35
-				if not leaving:
-					acc += -s.vel.normalized() * minf(EG.SHIP_SAFE_BRAKE, speed * 6.0)
-					assist_active = true
+	var zones_now: Array = rest_zones()
+	for z in zones_now:
+		if not z.entered or not z.inside(s.position):
+			continue
+		# 高速进站：安全区/检查站扩张到 R280 后，辅助装置用足够强的反推把
+		# 飞船停在圈内，而不是让它在 0.4 秒里穿过去。但停靠完成（在圈内停稳
+		# 过一次）后必须立刻收手：玩家补满燃料要离开时，区域不能再沿 -vel
+		# 持续反推。旧实现会一直刹车，斜着出圈被压在 ~57 px/s、十几秒里烧掉
+		# 几十点燃料；现在停稳后 `docked` 置位，离开方向完全不受力。
+		var to_center: Vector2 = z.position - s.position
+		var dist: float = to_center.length()
+		var speed: float = s.vel.length()
+		if speed <= 12.0:
+			z.docked = true
+		if not z.docked and speed > 12.0 and dist > 1.0:
+			# 进站途中玩家明确朝圈外推进时照样放手，避免把人困住。
+			var leaving := false
+			if input.length() > 0.1:
+				leaving = input.normalized().dot(to_center.normalized()) < -0.35
+			if not leaving:
+				acc += -s.vel.normalized() * minf(EG.SHIP_SAFE_BRAKE, speed * 6.0)
+				assist_active = true
 		return acc
-	if safe_zone != null and safe_zone.active:
-		var z: Zone = safe_zone
+	for z in zones_now:
 		var to_center: Vector2 = z.position - s.position
 		var dist: float = to_center.length()
 		if dist > 1.0 and dist < z.clearance_radius() + EG.ZONE_INFLUENCE_EXTRA:
@@ -2237,6 +2441,7 @@ func assist_accel(s: PlayerShip, delta: float = 0.0) -> Vector2:
 				var steer: Vector2 = (desired - s.vel) * EG.ZONE_CAPTURE_GAIN
 				acc += steer.limit_length(EG.ZONE_CAPTURE_ACCEL)
 				assist_active = true
+				break
 	for b in galaxy.bodies:
 		var surface: float = s.position.distance_to(b.position) - b.radius
 		if surface > 320.0 or surface < 0.0:
@@ -2329,7 +2534,7 @@ func _tutorial_step(delta: float) -> void:
 		[2.0, intro_key, EG.C_CYAN],
 		[10.0, "导弹锁你 5 秒后脱锁：把它的弹道引向炮塔", EG.C_AMBER],
 		[18.0, "护盾只有 20，敌方导弹一击必杀", EG.C_MAGENTA],
-		[26.0, "松开推进不会减速；燃料只在实际加速、减速或转向时消耗", EG.C_MINT],
+		[26.0, "松开推进不会减速；技能消耗蓝条，蓝条会缓慢回充", EG.C_MINT],
 		[34.0, "贴近行星时辅助装置会自动绕行加速，离开引力圈后速度保留", EG.C_CYAN],
 		[42.0, "炮塔外壳会伤害你，但它也是导弹唯一能撞的东西", EG.C_VIOLET],
 		[50.0, "辅助操作装置会平衡恒星引力；导弹没有这套装置，始终被引力弯折", EG.C_CYAN],
@@ -2342,7 +2547,7 @@ func _tutorial_step(delta: float) -> void:
 			[2.0, "拖动左摇杆推进 · 右侧加力键冲刺 · 脉冲技能", EG.C_CYAN],
 			[10.0, "导弹锁你 5 秒后脱锁：把它的弹道引向炮塔", EG.C_AMBER],
 			[18.0, "护盾只有 20，敌方导弹一击必杀", EG.C_MAGENTA],
-			[26.0, "松开推进不会减速；燃料只在实际加速、减速或转向时消耗", EG.C_MINT],
+			[26.0, "松开推进不会减速；技能消耗蓝条，蓝条会缓慢回充", EG.C_MINT],
 			[34.0, "贴近行星时辅助装置会自动绕行加速，离开引力圈后速度保留", EG.C_CYAN],
 			[42.0, "炮塔外壳会伤害你，但它也是导弹唯一能撞的东西", EG.C_VIOLET],
 			[50.0, "辅助操作装置会平衡恒星引力；导弹没有这套装置，始终被引力弯折", EG.C_CYAN],

@@ -264,6 +264,8 @@ func _run_shots(dir: String) -> void:
 		run.shop_zone.position = Vector2(2100, -900)
 	for i in range(18):
 		run.scatter_matter_at(Vector2(randf_range(-500, 500), randf_range(-300, 400)), 1, 40.0)
+	run.ship.energy = 62.0
+	run.ship.fuel = 210.0
 	run.paused = true
 	await _wait_frames(4)
 	await _snap(dir, "04_battle")
@@ -384,6 +386,32 @@ func _run_shots(dir: String) -> void:
 	# full ring (the trigger radius is already at maximum on the first frame).
 	await _wait_frames(50)
 	await _snap(dir, "05_safezone")
+
+	# checkpoint（永久标记 + 站内代币修盾）
+	run.player_hidden = false
+	hud.set_info_hidden(false)
+	if run.safe_zone != null:
+		run.safe_zone.remove()
+		run.safe_zone = null
+	if run.checkpoint_zone != null:
+		run.checkpoint_zone.remove()
+		run.checkpoint_zone = null
+	run.ship.shield = 7.0
+	run.tokens = 3
+	run.ship.position = Vector2(9000, 9000)
+	run.camera.position = run.ship.position
+	var cp = run.make_zone("checkpoint", run.ship.position)
+	run.checkpoint_zone = cp
+	run.checkpoint_leg = 2
+	run._zone_checks()
+	await _wait_frames(30)
+	await _snap(dir, "05b_checkpoint")
+	run.checkpoint_inside = false
+	if run.checkpoint_zone != null:
+		run.checkpoint_zone.remove()
+		run.checkpoint_zone = null
+	run.player_hidden = false
+	hud.set_info_hidden(false)
 
 	# shop
 	run.player_hidden = false

@@ -23,7 +23,11 @@ var burst := EG.TURRET_BURST
 var max_locked := EG.MISSILE_MAX_LOCKED
 var overheat_time := EG.TURRET_OVERHEAT
 var depth := 1
+## 生成时对应的路线段索引（检查站跳过旧节点时用来判断这一段是否已被清掉）。
+var route_index := -1
 var elite := false
+## 玩家靠近检查站时进入狂暴：移动更快、射击间隔更短。
+var enraged := false
 var affix := ""                      # point_defense / phase_blink / volatile
 var in_view := false
 var discovered := false
@@ -60,6 +64,7 @@ var _guard_cd: Array = []
 var _guard_angle := 0.0
 var _t := 0.0
 var _reveal := 0.0
+var _glow_base := Color.WHITE
 var _rng := RandomNumberGenerator.new()
 
 const SPRITE_R := {
@@ -115,6 +120,7 @@ func _ready() -> void:
 			_glow.modulate = Color(1.0, 0.72, 0.35, 0.12)
 			_ember.scale = Vector2.ONE * 0.8
 			_ember.modulate = Color(1.0, 0.6, 0.25, 0.0)
+	_glow_base = _glow.modulate
 	add_child(_glow)
 	add_child(_sprite)
 	add_child(_ember)
@@ -169,6 +175,8 @@ func display_name() -> String:
 		base += " · " + str(AFFIX_NAMES.get(affix, "精英"))
 	elif elite:
 		base += " · 精英"
+	if enraged:
+		base += " · 狂暴"
 	return base
 
 func step(delta: float) -> void:
@@ -193,6 +201,7 @@ func step(delta: float) -> void:
 
 	if not hunting and dist_to_player <= EG.ENEMY_AGGRO_RANGE:
 		hunting = true
+	enraged = run.checkpoint_frenzy()
 
 	# Oriented hulls turn toward the player at their own (slow) rate.
 	if kind == "aegis":
@@ -240,11 +249,11 @@ func _avoidance(player_pos: Vector2) -> Vector2:
 		if gap < 700.0:
 			var away: Vector2 = (position - b.position).normalized()
 			avoid += away * (1.0 - clampf(gap / 700.0, 0.0, 1.0)) * 2.2
-	# Skirt a safe zone instead of stalling against it.
-	if run.safe_zone != null and run.safe_zone.active:
-		var zpos: Vector2 = run.safe_zone.position
+	# Skirt a safe zone / checkpoint instead of stalling against it.
+	for z in run.rest_zones():
+		var zpos: Vector2 = z.position
 		var zd: float = position.distance_to(zpos)
-		var clear: float = run.safe_zone.clearance_radius() + radius + 240.0
+		var clear: float = z.clearance_radius() + radius + 240.0
 		if zd < clear:
 			var away2: Vector2 = (position - zpos)
 			if away2.length() < 1.0:
@@ -260,9 +269,11 @@ func _avoidance(player_pos: Vector2) -> Vector2:
 
 func _move_single(delta: float, dir: Vector2, dist_to_player: float) -> void:
 	var spd: float = speed_in if in_view else speed_out
+	if enraged:
+		spd *= EG.CHECKPOINT_ENEMY_SPEED_MULT
 	if not discovered:
 		# Hidden hunters close in faster and ignore the normal standoff.
-		spd = speed_out * EG.ENEMY_CHASE_MULT
+		spd = speed_out * EG.ENEMY_CHASE_MULT * (EG.CHECKPOINT_ENEMY_SPEED_MULT if enraged else 1.0)
 	if hunting:
 		if not discovered and not in_view:
 			position += dir * spd * delta
@@ -275,8 +286,10 @@ func _move_single(delta: float, dir: Vector2, dist_to_player: float) -> void:
 ## 敌人一样逼近/后退。跟班的位置由 leader 直接写入，自己不再单独移动。
 func _move_pair(delta: float, dir: Vector2, dist_to_player: float) -> void:
 	var spd: float = speed_in if in_view else speed_out
+	if enraged:
+		spd *= EG.CHECKPOINT_ENEMY_SPEED_MULT
 	if not discovered:
-		spd = speed_out * EG.ENEMY_CHASE_MULT
+		spd = speed_out * EG.ENEMY_CHASE_MULT * (EG.CHECKPOINT_ENEMY_SPEED_MULT if enraged else 1.0)
 	pair_angle += EG.PYLON_ORBIT * delta
 	if hunting or not discovered:
 		if (not discovered and not in_view) or dist_to_player > radius + 520.0:
@@ -296,7 +309,7 @@ func _fire_logic(delta: float) -> void:
 		if burst_gap <= 0.0:
 			_fire_one()
 			burst_left -= 1
-			burst_gap = 0.2
+			burst_gap = 0.2 / (EG.CHECKPOINT_ENEMY_RATE_MULT if enraged else 1.0)
 	elif fire_timer <= 0.0:
 		var locked: int = run.locked_missile_count()
 		var sneak: int = run.sneak_missile_count()
@@ -308,9 +321,14 @@ func _fire_logic(delta: float) -> void:
 		if can_fire:
 			burst_left = 1 if _rng.randf() < 0.45 else burst
 			burst_gap = 0.0
-			fire_timer = fire_in if in_view else fire_out
+			fire_timer = _fire_delay(fire_in if in_view else fire_out)
 		else:
 			fire_timer = 0.25
+
+func _fire_delay(base: float) -> float:
+	if enraged:
+		return base / EG.CHECKPOINT_ENEMY_RATE_MULT
+	return base
 
 func _fire_one() -> void:
 	if run.locked_missile_count() >= max_locked:
@@ -593,12 +611,18 @@ func _visual(delta: float) -> void:
 		base = Color(0.70, 0.79, 0.92)
 	if hit_flash > 0.0:
 		_sprite.modulate = Color(2.0, 2.0, 2.0, 1.0)
-	elif elite:
-		_sprite.modulate = base.lerp(Color(1.0, 0.62, 0.4), 0.5)
-	elif overheated:
-		_sprite.modulate = base.lerp(Color(0.55, 0.8, 1.0), 0.7)
+		_glow.modulate = Color(_glow_base.r, _glow_base.g, _glow_base.b, _glow.modulate.a)
+	elif enraged:
+		_sprite.modulate = base.lerp(Color(1.0, 0.42, 0.32), 0.55)
+		_glow.modulate = Color(1.0, 0.38, 0.3, 0.16 + 0.06 * sin(_t * 8.0))
 	else:
-		_sprite.modulate = base
+		_glow.modulate = Color(_glow_base.r, _glow_base.g, _glow_base.b, _glow.modulate.a)
+		if elite:
+			_sprite.modulate = base.lerp(Color(1.0, 0.62, 0.4), 0.5)
+		elif overheated:
+			_sprite.modulate = base.lerp(Color(0.55, 0.8, 1.0), 0.7)
+		else:
+			_sprite.modulate = base
 
 func remove() -> void:
 	dead = true

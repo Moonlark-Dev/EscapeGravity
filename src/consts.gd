@@ -40,6 +40,10 @@ const SHIP_ORBIT_SPEED_MAX := 600.0   # assist fades to zero at this speed
 const SHIP_SAFE_BRAKE := 1400.0       # auto-dock deceleration while entering a safe zone (stops once docked)
 const SHIP_SHIELD_MAX := 20.0
 const SHIP_REGEN := 0.0
+## 蓝条（技能能量）：与燃料完全分离。技能只花蓝条，引擎只烧燃料；
+## 安全区/检查站回满蓝条，平时按每秒 2.5 点缓慢回充。
+const SHIP_ENERGY_MAX := 100.0
+const SHIP_ENERGY_REGEN := 2.5
 
 # ---- Missile ----
 const MISSILE_SPEED := 150.0
@@ -312,6 +316,22 @@ const ZONE_ENEMY_CLEAR := 520.0     # 安全区贴图边缘与敌人外壳的最
 const SAFE_FUEL_DIST := 1875.0      # placement band: ~12.5 s of full-thrust delta-v (50 fuel)
 const SHOP_DIST_MIN := 2800.0
 const SHOP_DIST_MAX := 4200.0
+## 1.5.0：安全区不再补满燃料，只补燃料槽的 10%，但会把蓝条回满。
+## 检查站才是“回满燃料 + 蓝条 + 代币修盾”的完整补给点。
+const SAFE_FUEL_REFILL_RATIO := 0.10
+
+# ---- Checkpoint (special safe zone) ----
+## 检查站沿路线每 3 段出现一次，永久标记；进入后清掉已经刷新的敌人，
+## 并把路线游标直接推到检查站所在段（之前的敌人/商店/安全区全部跳过）。
+const CHECKPOINT_EVERY := 3
+const CHECKPOINT_REPAIR_COST := 1       # 每次修盾消耗 1 代币
+const CHECKPOINT_CLEAR_SAFE_TIME := 8.0
+## 玩家靠近检查站时，主敌人与小型无人机都会进入狂暴：更快、射得更勤。
+const CHECKPOINT_ENRAGE_RANGE := 2800.0
+const CHECKPOINT_ENEMY_SPEED_MULT := 1.22
+const CHECKPOINT_ENEMY_RATE_MULT := 1.25
+const CHECKPOINT_DRONE_SPEED_MULT := 1.20
+const CHECKPOINT_DRONE_TURN_MULT := 1.30
 
 # ---- Skills ----
 const PULSE_CD := 5.0

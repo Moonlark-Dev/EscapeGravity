@@ -8,6 +8,10 @@ var vel := Vector2.ZERO
 var facing := -PI * 0.5
 var fuel := EG.SHIP_FUEL_MAX
 var fuel_max := EG.SHIP_FUEL_MAX
+## 蓝条：技能专用的能量池，和燃料互不相干。引擎推进/加力只烧燃料，
+## 技能只花蓝条；蓝条在战斗中以固定速率缓慢回充，安全区/检查站回满。
+var energy := EG.SHIP_ENERGY_MAX
+var energy_max := EG.SHIP_ENERGY_MAX
 var shield := EG.SHIP_SHIELD_MAX
 var shield_max := EG.SHIP_SHIELD_MAX
 var boost_meter := EG.SHIP_BOOST_MAX
@@ -93,6 +97,8 @@ func step(delta: float, dir: Vector2, want_boost: bool) -> void:
 	_t += delta
 	invuln = maxf(0.0, invuln - delta)
 	dash_time = maxf(0.0, dash_time - delta)
+	if not dead:
+		energy = minf(energy_max, energy + EG.SHIP_ENERGY_REGEN * delta)
 	var has_input: bool = dir.length() > 0.15 and fuel > 0.0
 	var dir_n := dir.normalized() if has_input else Vector2.ZERO
 	var speed0 := vel.length()
@@ -213,6 +219,19 @@ func boost_full() -> void:
 
 func refill() -> void:
 	fuel = fuel_max
+
+func refill_energy() -> void:
+	energy = energy_max
+
+## 安全区：只补燃料槽的固定比例，蓝条回满。
+func refill_safe() -> void:
+	fuel = minf(fuel_max, fuel + fuel_max * EG.SAFE_FUEL_REFILL_RATIO)
+	energy = energy_max
+
+## 检查站：完整补给，燃料与蓝条都回满。
+func refill_checkpoint() -> void:
+	fuel = fuel_max
+	energy = energy_max
 
 func heal(amount: float) -> void:
 	shield = minf(shield_max, shield + amount)

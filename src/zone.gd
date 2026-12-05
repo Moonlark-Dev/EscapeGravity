@@ -44,6 +44,28 @@ func _ready() -> void:
 		# The marker starts as a small ring around the ship-sized entry point;
 		# every sprite is authored at full size and scaled down as a whole.
 		scale = Vector2.ONE * (radius / _full_radius)
+	elif kind == "checkpoint":
+		# 检查站：从出现起就是完整的 R280 平台，蓝色涂装与绿色安全区区分；
+		# 复用星港站体贴图，不引入运行时绘制。
+		_full_radius = EG.ZONE_RADIUS
+		radius = _full_radius
+		_fill = Assets.world_sprite("safezone_fill", true)
+		_fill.scale = Vector2.ONE * (_full_radius / 280.0 * 1.12)
+		_fill.modulate = Color(0.32, 0.62, 1.0, 0.12)
+		add_child(_fill)
+		_ring = Assets.world_sprite("safezone")
+		_ring.scale = Vector2.ONE * (_full_radius / 280.0 * 1.04)
+		_ring.modulate = Color(0.55, 0.82, 1.0, 0.9)
+		add_child(_ring)
+		_station = Assets.world_sprite("shop_station")
+		_station.scale = Vector2.ONE * (radius / 250.0)
+		_station.modulate = Color(0.55, 0.82, 1.0, 1.0)
+		add_child(_station)
+		_pulse = Assets.world_sprite("safezone", true)
+		_pulse.scale = _ring.scale
+		_pulse.modulate = Color(0.55, 0.8, 1.0, 0.0)
+		_pulse.visible = false
+		add_child(_pulse)
 	else:
 		_full_radius = EG.ZONE_RADIUS
 		radius = _full_radius

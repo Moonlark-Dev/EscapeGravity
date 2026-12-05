@@ -58,7 +58,7 @@ const SERVICES := {
 const SKILLS := {
 	"pulse": {
 		"name": "脉冲", "icon": "skill_pulse", "color": Color("39e6ff"),
-		"cd": 5.0, "fuel": 10.0,
+		"cd": 5.0, "energy": 10.0,
 		"desc": "以飞船为圆心释放脉冲：范围内导弹脱锁，并获得 200 的切线冲量（±15°）。",
 		"levels": [
 			"半径 300，冲量 200",
@@ -68,7 +68,7 @@ const SKILLS := {
 	},
 	"anchor": {
 		"name": "引力锚", "icon": "skill_gravity", "color": Color("8b5cf6"),
-		"cd": 9.0, "fuel": 15.0,
+		"cd": 9.0, "energy": 15.0,
 		"desc": "在飞船前方投放一个持续 4 秒的引力源，把导弹拉向它。",
 		"levels": [
 			"半径 420，持续 4 秒",
@@ -78,7 +78,7 @@ const SKILLS := {
 	},
 	"dash": {
 		"name": "相位滑行", "icon": "skill_dash", "color": Color("5cf2a8"),
-		"cd": 7.0, "fuel": 12.0,
+		"cd": 7.0, "energy": 12.0,
 		"desc": "向移动方向（无输入时朝面向）瞬间加速，留下相位残影。",
 		"levels": [
 			"冲刺速度 430，持续 0.22 秒",
@@ -88,7 +88,7 @@ const SKILLS := {
 	},
 	"beacon": {
 		"name": "诱饵信标", "icon": "skill_decoy", "color": Color("ff3d81"),
-		"cd": 11.0, "fuel": 16.0,
+		"cd": 11.0, "energy": 16.0,
 		"desc": "向前投放一个诱饵信标，锁定你的导弹会转火到信标。",
 		"levels": [
 			"信标持续 6 秒",
@@ -195,7 +195,7 @@ const MOD_ORDER := [
 const UPGRADES := {
 	"repair_25": {"title": "应急修复", "desc": "恢复 25% 护盾。", "rarity": "common", "icon": "icon_shield"},
 	"repair_full": {"title": "护盾重构", "desc": "把护盾完全充满。", "rarity": "rare", "icon": "icon_shield"},
-	"eco_cruise": {"title": "节能巡航", "desc": "引擎推进与技能油耗降低 12%（最多叠到 5 折）。", "rarity": "common", "icon": "icon_fuel"},
+	"eco_cruise": {"title": "节能巡航", "desc": "引擎推进油耗降低 12%（最多叠到 5 折）；技能改用蓝条，不受影响。", "rarity": "common", "icon": "icon_fuel"},
 	"fuel_max_10": {"title": "燃料罐扩容", "desc": "燃料上限 +40（同时补满）。", "rarity": "common", "icon": "icon_fuel"},
 	"fuel_max_20": {"title": "副油箱", "desc": "燃料上限 +80（同时补满）。", "rarity": "rare", "icon": "icon_fuel"},
 	"slot": {"title": "物品栏扩建", "desc": "物品栏 +1 格（最多 5 格）。", "rarity": "rare", "icon": "icon_inventory"},

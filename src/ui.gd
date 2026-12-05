@@ -20,6 +20,8 @@ var _exp_bar: TextureProgressBar
 var _level_label: Label
 var _fuel_bar: TextureProgressBar
 var _fuel_label: Label
+var _energy_bar: TextureProgressBar
+var _energy_label: Label
 var _boost_bar: TextureProgressBar
 var _speed_label: Label
 var _depth_label: Label
@@ -31,6 +33,7 @@ var _enemy_info: Label
 var _mods_row: Control
 var _mod_chips: Array = []
 var _mods_sig := ""
+var _checkpoint_btn: Button
 var _safe_label: Label
 var _token_label: Label
 var _hint_label: Label
@@ -95,6 +98,7 @@ func _build() -> void:
 
 	_build_bars()
 	_build_pause_button()
+	_build_checkpoint_repair()
 	_build_enemy_bar()
 	_build_radar()
 	_build_safe_tint()
@@ -124,7 +128,7 @@ func _build_bars() -> void:
 	holder.offset_left = 22
 	holder.offset_top = 18
 	holder.offset_right = 340
-	holder.offset_bottom = 126
+	holder.offset_bottom = 150
 	info_root.add_child(holder)
 
 	var ic1 := Assets.icon("icon_shield")
@@ -163,22 +167,39 @@ func _build_bars() -> void:
 	holder.add_child(ic3)
 	_fuel_bar = Assets.progress_bar("bar_fill_fuel")
 	_fuel_bar.position = Vector2(28, 52)
-	_fuel_bar.size = Vector2(290, 16)
+	_fuel_bar.size = Vector2(290, 14)
 	_fuel_bar.max_value = EG.SHIP_FUEL_MAX
 	_fuel_bar.value = EG.SHIP_FUEL_MAX
 	holder.add_child(_fuel_bar)
-	_fuel_label = Assets.label("240", 12, Color(0.03, 0.09, 0.06), 0)
+	_fuel_label = Assets.label("270", 11, Color(0.03, 0.09, 0.06), 0)
 	_fuel_label.position = Vector2(28, 52)
-	_fuel_label.size = Vector2(290, 16)
+	_fuel_label.size = Vector2(290, 14)
 	_fuel_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	holder.add_child(_fuel_label)
 
+	# 蓝条：技能专用能量，和绿色燃料槽分开显示。
+	var ic3b := Assets.icon("icon_energy")
+	ic3b.position = Vector2(2, 68)
+	ic3b.size = Vector2(18, 18)
+	holder.add_child(ic3b)
+	_energy_bar = Assets.progress_bar("bar_fill_energy")
+	_energy_bar.position = Vector2(28, 70)
+	_energy_bar.size = Vector2(290, 14)
+	_energy_bar.max_value = EG.SHIP_ENERGY_MAX
+	_energy_bar.value = EG.SHIP_ENERGY_MAX
+	holder.add_child(_energy_bar)
+	_energy_label = Assets.label("100", 11, Color(0.02, 0.05, 0.12), 0)
+	_energy_label.position = Vector2(28, 70)
+	_energy_label.size = Vector2(290, 14)
+	_energy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	holder.add_child(_energy_label)
+
 	var ic4 := Assets.icon("icon_boost")
-	ic4.position = Vector2(2, 74)
+	ic4.position = Vector2(2, 88)
 	ic4.size = Vector2(16, 16)
 	holder.add_child(ic4)
 	_boost_bar = Assets.progress_bar("bar_fill_boost")
-	_boost_bar.position = Vector2(28, 76)
+	_boost_bar.position = Vector2(28, 90)
 	_boost_bar.size = Vector2(190, 10)
 	_boost_bar.max_value = EG.SHIP_BOOST_MAX
 	_boost_bar.value = EG.SHIP_BOOST_MAX
@@ -187,19 +208,19 @@ func _build_bars() -> void:
 	# Speed readout: turns cyan past the engine limit and amber past 400, so a
 	# gravity-assisted launch is readable even when the camera lags behind.
 	_speed_label = Assets.label("速度 0", 12, EG.C_DIM)
-	_speed_label.position = Vector2(222, 72)
+	_speed_label.position = Vector2(222, 86)
 	_speed_label.size = Vector2(118, 16)
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	holder.add_child(_speed_label)
 
 	_depth_label = Assets.label("深度 1 · 击杀 0", 13, EG.C_DIM)
-	_depth_label.position = Vector2(28, 94)
+	_depth_label.position = Vector2(28, 104)
 	_depth_label.size = Vector2(240, 20)
 	holder.add_child(_depth_label)
 
 	# 核心改装芯片：按流派图标 + 层数排成一行，叠满一层就多一个 ×N。
 	_mods_row = Control.new()
-	_mods_row.position = Vector2(0, 118)
+	_mods_row.position = Vector2(0, 126)
 	_mods_row.size = Vector2(320, 22)
 	holder.add_child(_mods_row)
 
@@ -213,6 +234,17 @@ func _build_pause_button() -> void:
 	_pause_btn.offset_bottom = 294
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	root.add_child(_pause_btn)
+
+func _build_checkpoint_repair() -> void:
+	_checkpoint_btn = Assets.button("修复护盾", 17)
+	_checkpoint_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_checkpoint_btn.offset_left = -190
+	_checkpoint_btn.offset_right = 190
+	_checkpoint_btn.offset_top = -146
+	_checkpoint_btn.offset_bottom = -96
+	_checkpoint_btn.visible = false
+	_checkpoint_btn.pressed.connect(func(): if run != null: run.repair_at_checkpoint())
+	root.add_child(_checkpoint_btn)
 
 func _build_enemy_bar() -> void:
 	_enemy_holder = Control.new()
@@ -630,6 +662,9 @@ func refresh() -> void:
 	_fuel_bar.max_value = ship.fuel_max
 	_fuel_bar.value = ship.fuel
 	_fuel_label.text = "%d" % roundi(ship.fuel)
+	_energy_bar.max_value = ship.energy_max
+	_energy_bar.value = ship.energy
+	_energy_label.text = "%d" % roundi(ship.energy)
 	_boost_bar.max_value = ship.boost_cap
 	_boost_bar.value = ship.boost_meter
 	var speed: float = ship.vel.length()
@@ -656,9 +691,13 @@ func refresh() -> void:
 	_refresh_markers()
 	_refresh_threats()
 	_refresh_hint()
+	_refresh_checkpoint()
 	_safe_label.text = ""
 	_safe_label.add_theme_color_override("font_color", EG.C_MINT)
-	if run.safe_timer > 0.0 and run.current_enemy == null:
+	if run.checkpoint_inside:
+		_safe_label.text = "检查站 · 燃料/能量已满 · 代币修盾"
+		_safe_label.add_theme_color_override("font_color", Color(0.5, 0.82, 1.0))
+	elif run.safe_timer > 0.0 and run.current_enemy == null:
 		_safe_label.text = "威胁解除 · %.1fs" % run.safe_timer
 	elif run.fuel_dead_timer > 0.0:
 		_safe_label.text = "燃料耗尽 · %.0fs 后失联" % (12.0 - run.fuel_dead_timer)
@@ -667,6 +706,19 @@ func refresh() -> void:
 		# 升级被攒到安全区：游玩中只提示次数，不弹面板。
 		_safe_label.text = "待升级 ×%d · 进入安全区强化" % run.pending_levels
 		_safe_label.add_theme_color_override("font_color", EG.C_VIOLET)
+
+func _refresh_checkpoint() -> void:
+	if _checkpoint_btn == null:
+		return
+	var inside: bool = run.checkpoint_inside
+	_checkpoint_btn.visible = inside and not overlay.visible
+	if not inside:
+		return
+	var full: bool = run.ship.shield >= run.ship.shield_max - 0.01
+	var cost: int = EG.CHECKPOINT_REPAIR_COST
+	var tag := "" if Store.touch_mode else "  [%s]" % Controls.hint("use_item")
+	_checkpoint_btn.text = "护盾已满" if full else "修复护盾 · %d 代币%s" % [cost, tag]
+	_checkpoint_btn.disabled = full or run.tokens < cost
 
 func _refresh_enemy() -> void:
 	var e = run.current_enemy
@@ -810,6 +862,10 @@ func _refresh_radar() -> void:
 	# blips
 	var bi := 0
 	var targets: Array = []
+	# 检查站始终先进雷达：它是全图导航锚点，不能被导弹/无人机挤出 16 个槽位。
+	if run.checkpoint_zone != null and is_instance_valid(run.checkpoint_zone) and run.checkpoint_zone.active:
+		targets.append({"pos": run.checkpoint_zone.position, "tex": "radar_zone",
+			"color": Color(0.5, 0.82, 1.0)})
 	if run.safe_zone != null and run.safe_zone.active:
 		targets.append({"pos": run.safe_zone.position, "tex": "radar_zone"})
 	if run.shop_zone != null and run.shop_zone.active:
@@ -833,13 +889,13 @@ func _refresh_radar() -> void:
 		spr2.size = Vector2(10, 10)
 		spr2.position = center + rel - Vector2(5, 5)
 		spr2.visible = true
-		spr2.modulate = Color.WHITE
+		spr2.modulate = t.get("color", Color.WHITE)
 		bi += 1
 	for i in range(bi, _radar_blips.size()):
 		_radar_blips[i].visible = false
 
 func _build_markers() -> void:
-	for spec in [["safe", "marker_zone", EG.C_MINT], ["shop", "marker_shop", EG.C_AMBER], ["enemy", "marker_enemy", Color(1.0, 0.4, 0.45)]]:
+	for spec in [["checkpoint", "marker_zone", Color(0.5, 0.82, 1.0)], ["safe", "marker_zone", EG.C_MINT], ["shop", "marker_shop", EG.C_AMBER], ["enemy", "marker_enemy", Color(1.0, 0.4, 0.45)]]:
 		var g := Control.new()
 		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		g.visible = false
@@ -877,6 +933,8 @@ func _refresh_markers() -> void:
 	for m in _markers:
 		var target = null
 		match m["kind"]:
+			"checkpoint":
+				target = run.checkpoint_zone
 			"safe":
 				target = run.safe_zone
 			"shop":
@@ -893,6 +951,18 @@ func _refresh_markers() -> void:
 			margin = target.radius * 0.2
 		var on_screen: bool = sp.x > -margin and sp.x < size.x + margin and sp.y > -margin and sp.y < size.y + margin
 		if on_screen:
+			if m["kind"] != "checkpoint":
+				continue
+			# 检查站“一直标记”：即使站体已经在画面里，也在它上方保留一个
+			# 名称/距离标签，避免玩家把它和普通星港搞混。
+			var g0: Control = m["root"]
+			g0.visible = true
+			g0.position = sp - Vector2(18, 66)
+			m["arrow"].visible = false
+			m["icon"].visible = true
+			var dist0: float = run.ship.position.distance_to(target.position)
+			m["label"].text = "检查站 %d m" % roundi(dist0 / 10.0)
+			m["label"].position = Vector2(-27, 30)
 			continue
 		var dir := (sp - center)
 		if dir.length() < 1.0:
@@ -930,7 +1000,9 @@ func _refresh_markers() -> void:
 		m["icon"].visible = m["kind"] != "enemy"
 		var dist: float = run.ship.position.distance_to(target.position)
 		var label: String = "%d m" % roundi(dist / 10.0)
-		if m["kind"] == "safe":
+		if m["kind"] == "checkpoint":
+			label = "检查站 " + label
+		elif m["kind"] == "safe":
 			label = "安全区 " + label
 		elif m["kind"] == "shop":
 			label = "商店 " + label
