@@ -180,7 +180,7 @@ python3 tools/make_dist.py --platforms windows,linux
 
 改动运行逻辑后，至少完成：
 
-1. `RESULT: 306 checks, 0 failed`；导出包内再跑一次 `./build/linux/EscapeGravity.x86_64 --headless -- --selftest`。
+1. `RESULT: 311 checks, 0 failed`；导出包内再跑一次 `./build/linux/EscapeGravity.x86_64 --headless -- --selftest`。
 2. 用导出包重新生成截图；桌面 14 张（含 `13_aegis` / `14_twin` / `15_checkpoint`）+ 移动端 20:9 一张，检查标题居中、触屏按钮不重叠。
 3. 无运行时绘制审计（应只有 `RenderingServer.frame_post_draw` 一条命中）：
    ```bash

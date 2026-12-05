@@ -193,7 +193,7 @@ escape-gravity-release/
 │   ├── meteor.gd / matter.gd / zone.gd / decoy.gd / anchor.gd / fx.gd
 │   ├── assets.gd / audio.gd / store.gd / controls.gd
 │   ├── backdrop.gd           # 视差星云/星点
-│   └── selftest.gd           # 306 项无头断言 + 机器人可玩性/流派长局验证
+│   └── selftest.gd           # 311 项无头断言 + 机器人可玩性/流派长局验证
 ├── assets/                   # world / ui / audio / fonts
 ├── tools/                    # 素材生成、后期、构建、打包
 ├── docs/                     # ART.md / DESIGN_MAP.md / QA.md / 资产清单 / 截图
@@ -216,7 +216,7 @@ escape-gravity-release/
 
 ```bash
 godot --headless --path . -- --selftest
-# RESULT: 306 checks, 0 failed
+# RESULT: 311 checks, 0 failed
 ```
 
 ### 界面
