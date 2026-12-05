@@ -19,7 +19,7 @@ godot --headless --path . -- --selftest
 RESULT: 306 checks, 0 failed
 ```
 
-**导出包内自测**：1.5.0 的历史记录为 `RESULT: 281 checks, 0 failed`；1.6.0 本次**未导出安装包**，因此没有重跑导出包内自测。
+**导出包内自测**：1.5.0 的历史记录为 `RESULT: 281 checks, 0 failed`；1.6.0 的 Linux 本地验证包重跑为 `RESULT: 306 checks, 0 failed`（Windows/Android 本地未导出）。
 
 覆盖面：
 
