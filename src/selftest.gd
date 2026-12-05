@@ -22,6 +22,8 @@ func run_tests() -> void:
 	_test_zones()
 	_test_energy_bar()
 	_test_checkpoint()
+	_test_checkpoint_dock()
+	_test_checkpoint_flash()
 	_test_checkpoint_frenzy()
 	_test_inventory_and_upgrades()
 	_test_skills()
@@ -961,6 +963,67 @@ func _test_checkpoint_frenzy() -> void:
 	r.ship.position = cp.position + Vector2(EG.CHECKPOINT_ENRAGE_RANGE + 500.0, 0)
 	e.step(dt)
 	_check("离开检查站外围后解除狂暴", not e.enraged and not r.checkpoint_frenzy())
+	_kill(r)
+
+## 检查站内不操作时，飞船不能以刹车收尾的残余速度慢慢漂出站体。
+## 旧实现：高速进站 → 停靠反推把速度压到 <12 就 `docked=true` 收手，剩下
+## 那十几 px/s 没有任何阻力，约十秒后把飞船带过 R280，检查站随之消失。
+func _test_checkpoint_dock() -> void:
+	var r := _new_run(183)
+	_clear_arena(r)
+	r.galaxy.bodies.clear()
+	r.no_stream = true
+	r.route.next_checkpoint = 0
+	r._spawn_next_checkpoint(false)
+	var cp: Zone = r.checkpoint_zone
+	r.ship.position = cp.position + Vector2(-600, 0)
+	r.ship.vel = Vector2(600, 0)
+	r.ship.fuel = r.ship.fuel_max
+	r.auto_input = Vector2.ZERO
+	r.auto_boost = false
+	_step(r, 3.0)
+	var docked: bool = cp.docked
+	var speed0: float = r.ship.vel.length()
+	var dist0: float = r.ship.position.distance_to(cp.position)
+	# 停稳后松开所有操作，给残余漂移足够的时间走出 R280（旧实现需要约 39 秒）。
+	_step(r, 45.0)
+	var dist1: float = r.ship.position.distance_to(cp.position)
+	_check("检查站内不操作时飞船不会被残余速度带出站体",
+		docked and speed0 < 0.5 and r.checkpoint_inside and dist1 < EG.ZONE_RADIUS
+		and absf(dist1 - dist0) < 0.5,
+		"docked=%s v0=%.2f d0=%.0f d=%.0f inside=%s" % [str(docked), speed0, dist0, dist1,
+			str(r.checkpoint_inside)])
+	_kill(r)
+
+## 检查站“先闪屏、再弹升级面板”时，闪屏必须继续衰减。旧实现把
+## `flash_update` 放在 `Run.simulate` 里，升级面板一开（state=LEVELUP）
+## 模拟就停了，0.3 透明度的浅蓝闪屏永久罩在整个选择界面上。
+func _test_checkpoint_flash() -> void:
+	var r := _new_run(184)
+	_clear_arena(r)
+	r.galaxy.bodies.clear()
+	r.no_stream = true
+	var h := Hud.new()
+	r.add_child(h)
+	h.bind(r)
+	r.hud = h
+	r.route.next_checkpoint = 0
+	r._spawn_next_checkpoint(false)
+	var cp: Zone = r.checkpoint_zone
+	r.ship.position = cp.position
+	r.ship.vel = Vector2.ZERO
+	r.pending_levels = 1
+	r._zone_checks()
+	var flash0: float = h.flash_rect.modulate.a
+	for i in range(5):
+		r._process(0.1)
+	var flash1: float = h.flash_rect.modulate.a
+	_check("检查站升级面板打开后闪屏继续衰减（不再整屏偏蓝）",
+		r.state == Run.State.LEVELUP and flash0 > 0.2 and flash1 < 0.01,
+		"state=%d flash0=%.2f flash1=%.2f" % [r.state, flash0, flash1])
+	_check("闪屏绘制在覆盖层之下（升级面板不会被罩色）",
+		h.flash_rect.get_index() < h.overlay.get_index(),
+		"flash=%d overlay=%d" % [h.flash_rect.get_index(), h.overlay.get_index()])
 	_kill(r)
 
 func _test_inventory_and_upgrades() -> void:

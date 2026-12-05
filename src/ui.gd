@@ -629,12 +629,8 @@ func _build_toasts() -> void:
 	root.add_child(toast_root)
 
 func _build_overlay() -> void:
-	overlay = Control.new()
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.visible = false
-	root.add_child(overlay)
-
+	# 闪屏放在覆盖层下面：进检查站时的全屏闪光只是世界表现，不能罩在升级/
+	# 商店/结算面板上（旧顺序会把检查站升级界面整片染蓝）。
 	flash_rect = TextureRect.new()
 	flash_rect.texture = Assets.ui("white")
 	flash_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -642,6 +638,12 @@ func _build_overlay() -> void:
 	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash_rect.modulate = Color(1, 1, 1, 0)
 	root.add_child(flash_rect)
+
+	overlay = Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.visible = false
+	root.add_child(overlay)
 
 	overlay_body = Control.new()
 	overlay_body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

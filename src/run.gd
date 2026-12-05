@@ -375,11 +375,14 @@ func simulate(delta: float) -> void:
 	_update_camera(delta)
 	_tutorial_step(delta)
 	_cleanup()
-	if hud != null:
-		hud.flash_update(delta)
 
 
 func _process(delta: float) -> void:
+	# 闪屏与视野外伤害数字是纯 HUD 表现，不能挂在 `simulate` 上：升级/商店/
+	# 结算面板打开时模拟会停，和模拟绑在一起的闪屏就会永久冻结——检查站
+	# 进入时的浅蓝闪屏曾把整个升级选择界面罩成蓝色。
+	if hud != null:
+		hud.flash_update(delta)
 	# Particles, sprite bobbing and camera shake keep animating while paused
 	# (the gameplay simulation itself is frozen).
 	if state == State.PLAYING and not paused:
@@ -2912,9 +2915,15 @@ func assist_accel(s: PlayerShip, delta: float = 0.0) -> Vector2:
 		var to_center: Vector2 = z.position - s.position
 		var dist: float = to_center.length()
 		var speed: float = s.vel.length()
-		if speed <= 12.0:
-			z.docked = true
-		if not z.docked and speed > 12.0 and dist > 1.0:
+		if speed <= EG.ZONE_DOCK_SPEED:
+			if not z.docked:
+				z.docked = true
+				# 进站反推是指数衰减，收尾时会留下十几 px/s 的残余速度。
+				# 旧实现只置 docked 就收手，残余速度在真空中没有阻力，约十
+				# 几秒后就把飞船带出站体——检查站因此直接消失。停靠的一刻
+				# 把残余速度清零；之后玩家自己推进离开时不做任何反推。
+				s.vel = Vector2.ZERO
+		if not z.docked and speed > EG.ZONE_DOCK_SPEED and dist > 1.0:
 			# 进站途中玩家明确朝圈外推进时照样放手，避免把人困住。
 			var leaving := false
 			if input.length() > 0.1:

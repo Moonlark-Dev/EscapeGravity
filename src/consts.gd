@@ -407,6 +407,10 @@ const ZONE_CAPTURE_GAIN := 2.2
 const ZONE_CAPTURE_MAX_FLYBY := 260.0  # 低于此速度视为漂移，会被接住
 const ZONE_CAPTURE_NEAR_EXTRA := 70.0  # 贴到圈边这么近时总是捕获
 const ZONE_INFLUENCE_EXTRA := 180.0    # 捕获影响圈 = clearance_radius() + 该值
+## 停靠判定速度：进站反推是指数衰减，收尾会留下十几 px/s 的残余速度。
+## 低于该值即视为停稳（`Zone.docked`），同一帧把残余速度清零，否则真空里
+## 没有阻力，飞船会以这个很小的速度慢慢漂出站体（检查站会直接消失）。
+const ZONE_DOCK_SPEED := 12.0
 ## 驻留口袋（天体引力归零圈）仍然比捕获圈大：进站路线不能被恒星拽走。
 const ZONE_GRAVITY_SHELTER_EXTRA := 420.0
 const ZONE_ENEMY_CLEAR := 640.0     # 安全区贴图边缘与敌人外壳的最小间距
