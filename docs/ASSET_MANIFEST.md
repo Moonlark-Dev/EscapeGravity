@@ -106,6 +106,7 @@
 | `icon_skill_gravity.png` | 128×128 | 引力锚：漩涡/引力井 |
 | `icon_skill_dash.png` | 128×128 | 相位滑行：三道速度线 + 飞船剪影 |
 | `icon_skill_decoy.png` | 128×128 | 诱饵信标：信标 + 波纹 |
+| `icon_skill_hijack.png` | 128×128 | 骇入协议：偏移的锁定准星 + 反向导弹 + 电路脉冲，紫色 |
 | `icon_item_fuel.png` | 128×128 | 备用能源：电池 + 水滴 |
 | `icon_item_flare.png` | 128×128 | 干扰弹：三向散射亮点 |
 | `icon_item_decoy.png` | 128×128 | 诱饵弹：诱饵信标特写 |

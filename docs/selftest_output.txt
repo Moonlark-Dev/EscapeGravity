@@ -103,6 +103,7 @@ PASS  满栏时销毁后可放入新道具   ["repair", "flare"]
 PASS  5 格上限后不再提供物品栏卡
 PASS  技能槽满后仍能刷出新技能（带替换标记）
 PASS  物品栏上限 5 / 技能槽 2
+PASS  流派改装卡只抽本流派真实改装
 PASS  节能巡航取代燃料卡进入升级池
 PASS  节能巡航把油耗降到 0.88
 PASS  油耗叠到 5 折后不再提供节能巡航
@@ -118,6 +119,24 @@ PASS  干扰弹：使锁定导弹偏转并脱锁
 PASS  脉冲：移动方向左侧的导弹向左偏转   v=(-138, -145)
 PASS  脉冲：移动方向右侧的导弹向右偏转   v=(160, 120)
 PASS  脉冲：分界线随移动方向而非面向   left=(-161, -118) right=(166, 111)
+PASS  骇入协议改变导弹锁定目标为最近敌人   target=@Node2D@10716:<Node2D#352304761315>
+PASS  被黑入的导弹不再占用敌人 3 枚锁定名额
+PASS  黑入导弹追踪并击中敌人   hp=8.8/50.0
+PASS  骇入协议把敌方导弹转成友军   hacked=true
+PASS  黑入到期后导弹脱锁且不触发脱锁奖励   hacked=false locked=false
+PASS  矢量脉冲把导弹改成直射最近敌人   v=(-66, -395)
+PASS  定向脉冲弹命中敌人   hp=0.0/50.0
+PASS  信号增幅：黑入命中返蓝   energy=14.0
+PASS  没有冲撞装甲时船体不伤敌
+PASS  冲撞装甲按法线速度给伤害   ram=51.0
+PASS  冲撞命中掉敌人血并回盾   hp=-1.0 shield=12.00
+PASS  冲撞后返还加力槽
+PASS  弹弓再生：环绕时每秒回 2 盾、8 蓝   shield=12.00 energy=58.0
+PASS  四流派改装卡只抽本流派改装   { "gravity": 1, "deceive": 1, "billiard": 1, "trap": 1 }
+PASS  新技能骇入协议有两条觉醒分支
+PASS  护盾扩容卡 +6 上限   max=26.0
+PASS  蓝条扩容卡 +20 上限并提高回能
+PASS  升级池含护盾/蓝条扩容与四张流派改装卡
 PASS  无人机成对刷新   n=2
 PASS  无人机在屏幕外生成并飞入
 PASS  锁定玩家的无人机计数为 2
@@ -241,10 +260,10 @@ PASS  精英词缀不再只堆血量（殉爆型血量更低）
 PASS  引力涡轮环绕行星每秒回 3 燃料   fuel=263.00
 PASS  相对论弹头按 400 px/s 给 +32 伤害   bonus=32.0
 PASS  近炸增幅：130px 内脱锁伤害翻倍并回 1.5 护盾   dmg=50.0 shield=11.50
-PASS  惯性制导篡改把脱锁弹朝敌人微偏 12°   ang=12.00
+PASS  惯性制导篡改把脱锁弹反向黑入并锁定最近敌人   hacked=true target=@Node2D@25169:<Node2D#743532661026>
 PASS  连锁殉爆只影响 450px 内导弹
 PASS  连锁殉爆让近处导弹脱锁并被吸向敌人
-PASS  质量投射器用脉冲把陨石轰飞   v=320
+PASS  质量投射器用脉冲把陨石轰飞   v=340
 PASS  被撞飞的陨石对敌 18 伤
 PASS  木马协议把无人机反向骇入成 560 px/s 弹药
 PASS  引力碎星带撞陨石不掉血也不减速
@@ -288,4 +307,12 @@ PASS  地图生成时填充了物质   matter=150
   bot seed=302 orbit=880 invuln=true -> hp=0 hits=2 t=11.4s state=0 dmg=
 PASS  无敌机器人能靠诱导击毁炮塔（验证核心循环）   invuln kills 3/3
 PASS  普通机器人也能至少击毁一次炮塔   normal kills 1/3
-RESULT: 281 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 700.0, "invuln": false, "killed": false, "hits": 0, "time": 21.5333333333334, "state": 4 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": true, "hits": 2, "time": 56.6166666666647, "state": 0 }, { "seed": 201, "orbit": 790.0, "invuln": false, "killed": false, "hits": 0, "time": 8.48333333333333, "state": 4 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 2, "time": 22.8666666666666, "state": 0 }, { "seed": 202, "orbit": 880.0, "invuln": false, "killed": true, "hits": 2, "time": 10.9000000000001, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 11.3833333333335, "state": 0 }], "invuln_kills": 3, "normal_kills": 1 })
+  long 无升级 -> kills=1 death_depth=2 t=20.6 dmg=23.8 late_t=0.0 late_dmg=0.0
+  long 欺骗劫持 -> kills=30 death_depth=0 t=297.1 dmg=175.8 late_t=16.4 late_dmg=10.0
+PASS  长局机器人有流派能击败 30 个敌人   kills=30
+PASS  无升级机器人末段明显更慢/更惨   base k=1 t=0.0 dmg=0.0 | best k=30 t=16.4 dmg=10.0
+PASS  无升级在长局里被拖死/打不动（kills <= 5）   kills=1 death_depth=2
+PASS  无升级 30 秒打不穿深度 30 的靶子   hp=253 time=30.0
+PASS  脉冲台球 能打穿深度 30 的靶子   hp=-47 time=9.8
+PASS  引力冲撞 能打穿深度 30 的靶子   hp=-66 time=10.7
+RESULT: 306 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 700.0, "invuln": false, "killed": false, "hits": 0, "time": 21.5333333333334, "state": 4 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": true, "hits": 2, "time": 56.6166666666647, "state": 0 }, { "seed": 201, "orbit": 790.0, "invuln": false, "killed": false, "hits": 0, "time": 8.48333333333333, "state": 4 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 2, "time": 22.8666666666666, "state": 0 }, { "seed": 202, "orbit": 880.0, "invuln": false, "killed": true, "hits": 2, "time": 10.9000000000001, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 11.3833333333335, "state": 0 }], "invuln_kills": 3, "normal_kills": 1 }) (long: { "results": [{ "name": "无升级", "kills": 1, "death_depth": 2, "total_time": 20.5666666666666, "total_damage": 23.772222962099, "late_time": 0.0, "late_damage": 0.0 }, { "name": "欺骗劫持", "kills": 30, "death_depth": 0, "total_time": 297.133333333333, "total_damage": 175.849046670689, "late_time": 16.3666666666667, "late_damage": 10.0 }] })
