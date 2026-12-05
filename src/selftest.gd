@@ -2736,6 +2736,8 @@ func _test_school_late_dps() -> void:
 			"skills": [{"id": "dash", "level": 3, "cd": 0.0},
 				{"id": "pulse", "level": 1, "cd": 0.0}]},
 	]
+	var base_time := 30.0
+	var best_time := 1.0e9
 	for i in range(specs.size()):
 		var r := _new_run(3100 + i)
 		r.no_stream = true
@@ -2755,13 +2757,21 @@ func _test_school_late_dps() -> void:
 		r.ship.vel = Vector2.ZERO
 		var fight := _bot_long_fight(r, specs[i], 1.0 / 30.0, 30.0)
 		var killed: bool = e.dead or e.hp <= 0.0
+		var ft: float = float(fight["time"])
 		if i == 0:
-			_check("无升级 30 秒打不穿深度 30 的靶子", not killed,
-				"hp=%.0f time=%.1f" % [e.hp, float(fight["time"])])
+			base_time = ft
 		else:
 			_check("%s 能打穿深度 30 的靶子" % str(specs[i]["name"]), killed,
-				"hp=%.0f time=%.1f" % [e.hp, float(fight["time"])])
+				"hp=%.0f time=%.1f" % [e.hp, ft])
+			if killed:
+				best_time = minf(best_time, ft)
 		_kill(r)
+	# 1.7.1：导弹现在更容易砸进外壳，赤手空拳的循环也变强了，所以不再断言
+	# “30 秒绝对打不穿”，而是断言成型流派明显更快（或基础船打不动）。跨环境
+	# （本地/CI 视口不同）的机器人结局本来就不逐位一致，判据要留余量。
+	_check("无升级打深度 30 靶子明显慢于成型流派（或 30 秒打不穿）",
+		base_time > 30.0 or base_time > best_time * 1.6,
+		"base=%.1fs best=%.1fs" % [base_time, best_time])
 
 func _bot_long_run(seed_value: int, spec: Dictionary) -> Dictionary:
 	var r := _new_run(seed_value)

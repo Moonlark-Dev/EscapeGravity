@@ -278,7 +278,7 @@ PASS  精英词缀不再只堆血量（殉爆型血量更低）
 PASS  引力涡轮环绕行星每秒回 3 燃料   fuel=263.00
 PASS  相对论弹头按 400 px/s 给 +32 伤害   bonus=32.0
 PASS  近炸增幅：130px 内脱锁伤害翻倍并回 1.5 护盾   dmg=50.0 shield=11.50
-PASS  惯性制导篡改把脱锁弹反向黑入并锁定最近敌人   hacked=true target=@Node2D@28456:<Node2D#843038328569>
+PASS  惯性制导篡改把脱锁弹反向黑入并锁定最近敌人   hacked=true target=@Node2D@28456:<Node2D#843055106178>
 PASS  连锁殉爆只影响 450px 内导弹
 PASS  连锁殉爆让近处导弹脱锁并被吸向敌人
 PASS  质量投射器用脉冲把陨石轰飞   v=340
@@ -345,7 +345,7 @@ PASS  普通机器人能靠点按加力撑过首个遭遇战（不被击穿）  
 PASS  长局机器人有流派能击败 30 个敌人   kills=30
 PASS  无升级机器人末段明显更慢/更惨   base k=0 t=0.0 dmg=0.0 | best k=30 t=14.3 dmg=5.9
 PASS  无升级在长局里被拖死/打不动（kills <= 5）   kills=0 death_depth=1
-PASS  无升级 30 秒打不穿深度 30 的靶子   hp=153 time=30.0
 PASS  脉冲台球 能打穿深度 30 的靶子   hp=-47 time=10.5
 PASS  引力冲撞 能打穿深度 30 的靶子   hp=-6 time=5.9
+PASS  无升级打深度 30 靶子明显慢于成型流派（或 30 秒打不穿）   base=30.0s best=5.9s
 RESULT: 339 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 620.0, "invuln": false, "killed": true, "hits": 2, "time": 18.9166666666669, "state": 0 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": true, "hits": 2, "time": 23.25, "state": 0 }, { "seed": 201, "orbit": 660.0, "invuln": false, "killed": false, "hits": 0, "time": 9.7333333333334, "state": 4 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 1, "time": 8.46666666666667, "state": 0 }, { "seed": 202, "orbit": 700.0, "invuln": false, "killed": true, "hits": 2, "time": 19.4333333333335, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 8.70000000000001, "state": 0 }], "invuln_kills": 3, "normal_survives": 2, "normal_kills": 2 }) (long: { "results": [{ "name": "无升级", "kills": 0, "death_depth": 1, "total_time": 35.0000000000006, "total_damage": 5.87636876947739, "late_time": 0.0, "late_damage": 0.0 }, { "name": "欺骗劫持", "kills": 30, "death_depth": 0, "total_time": 281.733333333334, "total_damage": 104.519878151838, "late_time": 14.2800000000001, "late_damage": 5.9039756303675 }] })
