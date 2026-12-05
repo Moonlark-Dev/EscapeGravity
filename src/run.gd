@@ -321,7 +321,9 @@ func _process(delta: float) -> void:
 	if state == State.PLAYING and not paused:
 		shake = maxf(0.0, shake - delta * 2.6)
 		if camera != null:
-			camera.offset = Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake * 9.0 * Store.screenshake
+			# 纯视觉抖屏不要消耗 `rng`：`_process` 的调用次数取决于真实帧率，
+			# 用它会让无头自测（尤其是机器人）随机器快慢出现不同结果。
+			camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 9.0 * Store.screenshake
 
 func _checkpoint_state_tick() -> void:
 	var frenzy: bool = checkpoint_frenzy()
