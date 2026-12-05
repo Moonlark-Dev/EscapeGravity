@@ -1,4 +1,4 @@
-# Escape Gravity · 1.6.0
+# Escape Gravity · 1.7.0
 
 [![Build](https://github.com/Moonlark-Dev/EscapeGravity/actions/workflows/build.yml/badge.svg)](https://github.com/Moonlark-Dev/EscapeGravity/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -13,6 +13,25 @@
 - 许可：**MIT**（见 [`LICENSE`](LICENSE)；字体与引擎的第三方许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)）
 
 ## 更新日志
+
+### 1.7.0 更新
+
+本版把一局从“无限深”改成**有终点的 30 层 + 最终旗舰**，并加入第五个肉鸽流派「逃课流」。完整数值见 [`docs/PLAYSTYLES.md`](docs/PLAYSTYLES.md)。
+
+- **有限敌人 + 终局**：普通敌人止步于 **深度 30**（第 10 个检查站所在段）。通过倒数第二个检查站（深度 30 段）之后**立即刷新最终旗舰**；它不能被检查站导弹清掉、也没有可跳过的路线节点。击毁它才会在它身后 1600px 刷出**最终检查站**，抵达即通关。最终旗舰 **900 血、固定不随深度成长**，是专门留给“刮痧”的靶子。
+- **通关结算**：新增 `WON` 状态与「航道贯通」结算面板；结算后可再来一局/返回主菜单，历史记录仍写 `Store.record_run`。
+- **新流派「逃课流」**（`Defs.MODS` 第五学校 `skip`，5 张改装）：没有爆发伤害，靠点按加力、高速减伤与跳站补给活着赶到检查站，最后用「刮削弹头」的真实伤害把最终旗舰磨掉。核心是 **抢跑喷口 / 滑流规避 / 刮削弹头 / 末路续航 / 跳站协议**。升级池新增「逃课改装」卡；该流派五张全满后权重归零。
+- **机器人验收**：长局机器人仍跑满 30 杀；新增终局流程与逃课流改装的断言。全量自测 **326 项，0 失败**。
+- 本版**未打 tag、未发 Release**；Windows/Android 本地安装包未重新导出（push 后由 CI 跑测试工件）。
+
+#### 终局流程速查
+
+| 阶段 | 发生什么 |
+|---|---|
+| 深度 1~30 | 普通敌人（五种轮换 + 精英词缀），每 3 段一个检查站 |
+| 第 10 个检查站 | 进入后立即刷最终旗舰（900 血，检查站导弹跳过它） |
+| 击败最终旗舰 | 它身后 1600px 刷出最终检查站 |
+| 进入最终检查站 | 通关，弹出「航道贯通」结算 |
 
 ### 1.6.0 更新
 

@@ -124,7 +124,7 @@ PASS  干扰弹：使锁定导弹偏转并脱锁
 PASS  脉冲：移动方向左侧的导弹向左偏转   v=(-138, -145)
 PASS  脉冲：移动方向右侧的导弹向右偏转   v=(160, 120)
 PASS  脉冲：分界线随移动方向而非面向   left=(-161, -118) right=(166, 111)
-PASS  骇入协议改变导弹锁定目标为最近敌人   target=@Node2D@10737:<Node2D#337725360981>
+PASS  骇入协议改变导弹锁定目标为最近敌人   target=@Node2D@10737:<Node2D#353781156378>
 PASS  被黑入的导弹不再占用敌人 3 枚锁定名额
 PASS  黑入导弹追踪并击中敌人   hp=8.8/50.0
 PASS  骇入协议把敌方导弹转成友军   hacked=true
@@ -137,11 +137,11 @@ PASS  冲撞装甲按法线速度给伤害   ram=51.0
 PASS  冲撞命中掉敌人血并回盾   hp=-1.0 shield=12.00
 PASS  冲撞后返还加力槽
 PASS  弹弓再生：环绕时每秒回 2 盾、8 蓝   shield=12.00 energy=58.0
-PASS  四流派改装卡只抽本流派改装   { "gravity": 1, "deceive": 1, "billiard": 1, "trap": 1 }
+PASS  五流派改装卡只抽本流派改装   { "gravity": 1, "deceive": 1, "billiard": 1, "trap": 1, "skip": 1 }
 PASS  新技能骇入协议有两条觉醒分支
 PASS  护盾扩容卡 +6 上限   max=26.0
 PASS  蓝条扩容卡 +20 上限并提高回能
-PASS  升级池含护盾/蓝条扩容与四张流派改装卡
+PASS  升级池含护盾/蓝条扩容与五张流派改装卡
 PASS  无人机成对刷新   n=2
 PASS  无人机在屏幕外生成并飞入
 PASS  锁定玩家的无人机计数为 2
@@ -265,7 +265,7 @@ PASS  精英词缀不再只堆血量（殉爆型血量更低）
 PASS  引力涡轮环绕行星每秒回 3 燃料   fuel=263.00
 PASS  相对论弹头按 400 px/s 给 +32 伤害   bonus=32.0
 PASS  近炸增幅：130px 内脱锁伤害翻倍并回 1.5 护盾   dmg=50.0 shield=11.50
-PASS  惯性制导篡改把脱锁弹反向黑入并锁定最近敌人   hacked=true target=@Node2D@25191:<Node2D#728198285429>
+PASS  惯性制导篡改把脱锁弹反向黑入并锁定最近敌人   hacked=true target=@Node2D@25191:<Node2D#745260714245>
 PASS  连锁殉爆只影响 450px 内导弹
 PASS  连锁殉爆让近处导弹脱锁并被吸向敌人
 PASS  质量投射器用脉冲把陨石轰飞   v=340
@@ -304,6 +304,21 @@ PASS  初始商店落在路线预置点
 PASS  初始商店比安全区离玩家更远
 PASS  首个敌人落在路线预置点   d=1769
 PASS  地图生成时填充了物质   matter=150
+PASS  普通层刷普通敌人而不是 boss   kind=twin
+PASS  倒数第二个检查站过去后立即刷出最终 boss   kind=boss depth=31
+PASS  最终 boss 固定 900 血、不吃深度成长   hp=900
+PASS  检查站导弹无法跳过最终 boss   cleared=0
+PASS  击败最终 boss 后刷出最终检查站   leg=30
+PASS  boss 倒下后不再刷新主敌人
+PASS  进入最终检查站即通关   state=7
+PASS  深度 31 的 spawn_enemy 直接刷最终 boss   kind=boss
+PASS  刮削弹头每次命中附加 2×层数真伤   dmg=16.0
+PASS  滑流规避高速减伤 36%   shield=13.60
+PASS  滑流规避低速不减伤   shield=10.00
+PASS  抢跑喷口把点按加力冲量提高 40/层   bonus=80.0 cd=0.24
+PASS  末路续航低血时回盾回蓝   shield=7.0 energy=24.0
+PASS  逃课流共有 5 张改装   mods=5
+PASS  逃课改装卡只抽逃课流改装   skip_beacon
   bot seed=200 orbit=620 invuln=false -> hp=50 hits=0 t=60.0s state=0 dmg=
   bot seed=300 orbit=700 invuln=true -> hp=25 hits=1 t=60.0s state=0 dmg=
   bot seed=201 orbit=660 invuln=false -> hp=0 hits=2 t=53.9s state=0 dmg=
@@ -320,4 +335,4 @@ PASS  无升级在长局里被拖死/打不动（kills <= 5）   kills=0 death_d
 PASS  无升级 30 秒打不穿深度 30 的靶子   hp=128 time=30.0
 PASS  脉冲台球 能打穿深度 30 的靶子   hp=-47 time=10.3
 PASS  引力冲撞 能打穿深度 30 的靶子   hp=-66 time=11.2
-RESULT: 311 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 620.0, "invuln": false, "killed": false, "hits": 0, "time": 60.0166666666645, "state": 0 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": false, "hits": 1, "time": 60.0166666666645, "state": 0 }, { "seed": 201, "orbit": 660.0, "invuln": false, "killed": true, "hits": 2, "time": 53.9333333333316, "state": 0 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 2, "time": 57.199999999998, "state": 0 }, { "seed": 202, "orbit": 700.0, "invuln": false, "killed": false, "hits": 0, "time": 60.0166666666645, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 39.9166666666657, "state": 0 }], "invuln_kills": 2, "normal_survives": 3, "normal_kills": 1 }) (long: { "results": [{ "name": "无升级", "kills": 0, "death_depth": 1, "total_time": 35.0000000000006, "total_damage": 17.5507421998417, "late_time": 0.0, "late_damage": 0.0 }, { "name": "欺骗劫持", "kills": 30, "death_depth": 0, "total_time": 294.033333333333, "total_damage": 150.0, "late_time": 13.6333333333334, "late_damage": 10.0 }] })
+RESULT: 326 checks, 0 failed  (bot: { "attempts": [{ "seed": 200, "orbit": 620.0, "invuln": false, "killed": false, "hits": 0, "time": 60.0166666666645, "state": 0 }, { "seed": 300, "orbit": 700.0, "invuln": true, "killed": false, "hits": 1, "time": 60.0166666666645, "state": 0 }, { "seed": 201, "orbit": 660.0, "invuln": false, "killed": true, "hits": 2, "time": 53.9333333333316, "state": 0 }, { "seed": 301, "orbit": 790.0, "invuln": true, "killed": true, "hits": 2, "time": 57.199999999998, "state": 0 }, { "seed": 202, "orbit": 700.0, "invuln": false, "killed": false, "hits": 0, "time": 60.0166666666645, "state": 0 }, { "seed": 302, "orbit": 880.0, "invuln": true, "killed": true, "hits": 2, "time": 39.9166666666657, "state": 0 }], "invuln_kills": 2, "normal_survives": 3, "normal_kills": 1 }) (long: { "results": [{ "name": "无升级", "kills": 0, "death_depth": 1, "total_time": 35.0000000000006, "total_damage": 17.5507421998417, "late_time": 0.0, "late_damage": 0.0 }, { "name": "欺骗劫持", "kills": 30, "death_depth": 0, "total_time": 294.033333333333, "total_damage": 150.0, "late_time": 13.6333333333334, "late_damage": 10.0 }] })

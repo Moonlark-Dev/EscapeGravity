@@ -6,7 +6,7 @@
 
 《Escape Gravity》是一款 2D 俯视角、物理驱动、**没有直接攻击**的太空肉鸽。玩家只能推进、加力、释放技能，靠诱导敌人自己的追踪导弹撞上敌人来造成伤害。
 
-- 当前版本：**1.6.0**
+- 当前版本：**1.7.0**
 - 引擎：**Godot 4.7.2 stable**，GL Compatibility 渲染器
 - 逻辑分辨率：**1280×720**，`canvas_items` 拉伸 + `expand` 适配宽屏/刘海屏
 - 目标平台：**Windows x86_64**、**Android arm64-v8a（横屏）**
@@ -63,7 +63,7 @@ escape-gravity-release/
 │   ├── decoy.gd / anchor.gd / fx.gd
 │   ├── assets.gd / audio.gd / store.gd / controls.gd
 │   ├── consts.gd              # 全部平衡常量
-│   ├── defs.gd                # 道具、技能、升级池、四大流派改装、技能觉醒
+│   ├── defs.gd                # 道具、技能、升级池、五大流派改装、技能觉醒
 │   └── selftest.gd            # 无头断言 + 机器人可玩性
 ├── assets/
 │   ├── world/                 # 56 张世界贴图
@@ -122,12 +122,20 @@ escape-gravity-release/
 - **五种主敌人随深度轮换（1.3.0）**：`Run.enemy_kind_for_depth` 用 `(depth-1) % 5` 取 `["turret","nest","aegis","singularity","twin"]`；`Run._make_attacker` 统一填属性。**偏导母舰**（R360/HP70/0.35 rad/s）：`Enemy.facing` 追玩家，`apply_hit` 用命中点角度把正面 ±60° 的伤害压到 20%（25→5）且不触发过热，舰尾 ±60° 吃 1.5 倍暴击（37.5）并进入 4 秒长过热；**不要把它改成按距离或按导弹朝向判定**。**引力阱舰**（R320/HP60）：`_rig_fields` 每 7 秒斥力 / 3.5 秒虹吸切换，斥力只推偏速度 <260 的导弹（高速弹凿穿），虹吸同时拉玩家（加速度 260）、导弹与陨石，虹吸结束时 `burst_left` 补齐一次齐射。**双子中继站**（R210×2）：`Run.spawn_enemy` 成对生成并互相 `twin` 链接，leader 用 `_move_pair` 围绕 `pair_center` 以 0.42 rad/s 公转、间距 1500（1.4.0 由 750 翻倍）；受击设 `heal_delay=3`，若另一座未过热则 `heal_left` 回血；一座倒下后另一座失联暴走（`twin=null`、提速、`elite=true`），**两座都倒下才 `depth += 1` 并刷新修整区**，`kills` 也只记一次。
 - **新敌方弹药（1.3.0）**：`Run.roll_enemy_ammo` 决定弹种——深度 <3 只出普通弹，深层导弹巢 35% 子母分裂弹，其余按 `min(0.5, 0.10×(depth-2))` 出二段加速弹。二段加速弹前 1.8 秒 110 px/s / 0.9 rad/s，之后 340 px/s / 0.12 rad/s；子母分裂弹在锁定倒计时结束时 `_split()` 成 3 枚 `frag`（无锁、12 伤、7 秒寿命），不要改成“脱锁平飞”。伤害走 `Missile.dmg`，不要再回退到全局 `MISSILE_DMG_ENEMY`；水雷 `mine` 无锁、90~120 px/s、可被脉冲反推。
 - **精英词缀（1.3.0）**：深层血量斜率是 **+14%/层**（`EG.DEPTH_HP_GROWTH`），精英在 `depth >= 6` 且 `(depth-6) % 4 == 0` 出现，×1.45 血 + 齐射 +1，并带一个词缀：`point_defense`（两颗护卫球，每颗每 1.2 秒挡一发，速度 ≥280 的导弹凿穿）、`phase_blink`（过热结束时瞬移到玩家侧翼 900px，双子不抽此词缀）、`volatile`（血量 ×0.7，每次过热向四周抛 6 枚水雷）。别再改回“每 5 层单纯 ×1.6 血”。
-- **核心改装（1.3.0 起，1.6.0 扩充）**：`Run.mods: Dictionary`（id→层数，上限 3），`Defs.MODS` **18 张**，分 `gravity/deceive/billiard/trap` 四流派。效果集中在 `Run._update_mods`、`on_missile_unlock`、`damage_enemy`（连锁殉爆/相对论/信号增幅）、`on_hacked_hit`/`on_directed_hit`、`_resolve_collisions`（回收反应堆/冲撞装甲/台球反弹）、`_cast_pulse`（矢量脉冲/质量投射器/木马协议）、`_cast_hijack`、`_resonance_tick`、`on_decoy_gone`/`on_anchor_gone` 与 `hit_ship_by_meteor`。`ship.boost_free` 由 `_update_mods` 每帧写入，`ship.fuel_cost_mult` 由节能巡航维护。
+- **核心改装（1.3.0 起，1.6.0 / 1.7.0 扩充）**：`Run.mods: Dictionary`（id→层数，上限 3），`Defs.MODS` **23 张**，分 `gravity/deceive/billiard/trap/skip` 五流派。效果集中在 `Run._update_mods`、`on_missile_unlock`、`damage_enemy`（连锁殉爆/相对论/信号增幅）、`on_hacked_hit`/`on_directed_hit`、`_resolve_collisions`（回收反应堆/冲撞装甲/台球反弹）、`_cast_pulse`（矢量脉冲/质量投射器/木马协议）、`_cast_hijack`、`_resonance_tick`、`on_decoy_gone`/`on_anchor_gone` 与 `hit_ship_by_meteor`。`ship.boost_free` 由 `_update_mods` 每帧写入，`ship.fuel_cost_mult` 由节能巡航维护；`ship.boost_burst_bonus / boost_burst_cd_bonus` 由「抢跑喷口」写入。
 - **1.6.0 三流派**：
   - **欺骗劫持**：新技能「骇入协议」`Run._cast_hijack` + `hijack_missile()` 把 `Missile.target` 改成 `"enemy"`、`hack_target` 指向最近敌人，`locked=true`；黑入弹不占 `locked_missile_count()`，转向 ×1.6，`_avoidance_steer`/`_resolve_hull_penetration` 必须跳过 `hack_target`，否则永远打不进去。`inertia_hack` 把“脱锁”直接接到黑入，不再是 12° 微偏。
   - **星体台球**：`vector_pulse` 只给一次直线速度（`redirected=true`，不追踪），命中走 `hack_dmg_mult` 与 `on_directed_hit`；对偏导母舰瞄准护盾侧缘。`ricochet` 在命中后 `_ricochet_to` 下一个敌人，每枚一次。
   - **引力弹弓**：`ram_plating` 在 `_resolve_collisions` 里按法线速度 `ram_damage()` 对敌结算，`damage_enemy(..., ignore_shield=true)` 绕过偏导母舰正面盾；冲撞回盾/回加力槽/短暂无敌/敌人硬直。`slingshot_core` 在环绕或速度 ≥350 时回盾回蓝。
-  - **升级卡按流派出**：`Defs.roll_upgrades` 不再有 `mod_card`，改为 `mod_gravity` / `mod_deceive` / `mod_billiard` / `mod_trap` 四张卡，只抽本流派未满层改装；新增 `shield_max`（+6）与 `energy_max`（+20、回能 +15%）。
+  - **升级卡按流派出**：`Defs.roll_upgrades` 不再有 `mod_card`，改为 `mod_gravity` / `mod_deceive` / `mod_billiard` / `mod_trap` / **`mod_skip`** 五张卡，只抽本流派未满层改装；新增 `shield_max`（+6）与 `energy_max`（+20、回能 +15%）。
+- **有限终局（1.7.0）**：普通敌人只到 `EG.RUN_NORMAL_LAST=30`。`spawn_enemy` 在 `depth >= FINAL_BOSS_DEPTH=31` 时只走 `_spawn_final_boss`；深度 30 段的第 10 个检查站被进入后**立即**刷最终旗舰（不必等 8 秒）。最终旗舰 `kind="boss"`、R520、**固定 900 血、不吃深度成长/精英词缀**；`_checkpoint_fire` 必须跳过它，`_leave_checkpoint` 在 `checkpoint_leg >= RUN_NORMAL_LAST-1` 时不再预生成下一个信标——这是“boss 不能被跳过”的实现。旗舰倒下后 `_spawn_final_checkpoint` 在它身后 1600px 放最终检查站（`checkpoint_leg=FINAL_CHECKPOINT_LEG=30` 哨兵），进入走 `_win()`：`State.WON`、冻结模拟、`hud.show_gameover(summary with won=true)` 显示「航道贯通」，`main` 允许在 WON 下重开。**不要退回无限深度，也不要把最终检查站做成普通检查站的“跳游标”**。
+- **逃课流（1.7.0）**：第五学校 `skip`，5 张改装，定位是“机动 → 检查站 → 终局刮痧”，**没有任何爆发伤害**：
+  - `skip_afterburner` 抢跑喷口：`_update_mods` 写 `ship.boost_burst_bonus=40×层数`、`boost_burst_cd_bonus=0.12×层数`，`ship._apply_boost_burst` 使用它们（冲量上限仍受 212 合成极速约束）。
+  - `skip_slipstream` 滑流规避：`hurt_ship` 在速度 ≥350 时按 `max(0.40, 1-0.12×层数)` 减伤；低速不减伤。
+  - `skip_scrape` 刮削弹头：`damage_enemy` 在 `apply_hit` 后额外扣 `2×层数` 真伤并计入伤害统计，**不要**把它做成第二遍 `apply_hit`（会被偏导母舰正面盾再衰减一次）。
+  - `skip_last_stand` 末路续航：护盾 <30% 时每 5 秒回 2×层数 盾 / 4×层数 蓝。
+  - `skip_beacon` 跳站协议：安全区额外 +20% 燃料并回满加力槽，检查站额外 +1 代币。
+  - 升级池的 `mod_skip` 与四张旧流派卡同权；该流派全满后权重归零。
 - **技能觉醒（1.3.0）**：技能 Lv3 后 `Defs.roll_upgrades` 给 `skill_awaken` 卡；有两条分支的技能（脉冲）先出通用卡，选中后进入 `State.AWAKEN_CHOICE` 二选一（`ui.show_awaken_choice`），单分支技能直接落地。`Run._apply_awaken` 把 `s["awaken"]` 记在技能字典上并把等级设 4；`_cast_*` 用 `skill_awaken("pulse")` 等分支。**不要**把觉醒做成独立技能槽。技能槽满时 `skill_new` 卡仍会刷出并带 `replace=true`，`choose_upgrade` 转入 `State.REPLACE_SKILL` 弹双槽对比，替换后新技能继承原槽一半等级（向下取整、至少 1）。
 - **升级卡说明自适应（1.4.0）**：升级卡 306×430、说明区 254×160；`ui._fit_label` 用 `Font.get_multiline_string_size` 实测排版高度，15px 放不下就逐级缩到 10px。商店行、技能替换、觉醒二选一共用。别再退回固定 15px + 100px 高的说明区（长说明会被卡片底边裁掉）。
 - **PC 手柄键位（1.4.0）**：`Controls._input` 根据最近一次输入设备切 `pad_active` 并发出 `device_changed`；`Controls.hint(action)` 返回当前设备键位，HUD、菜单、所有覆盖层都只显示同一套键位。手柄绑定：左摇杆移动、RB 加力、Y/B 技能、X 使用物品、←/→ 切换物品、Start 暂停、A 结算再来一局、方向键选卡（`card_1~5`）。**RB 不要再同时绑 `item_next`**（会一次触发两件事）。
@@ -135,7 +143,7 @@ escape-gravity-release/
 - **商店三货架（1.3.0）**：`_roll_shop` 固定 3 行——补给位 1~2 代币（护盾补片/备用能源/现场满额维修）、战术道具位 3~4（干扰弹/诱饵弹/紧急充能/引力水雷/加力灌注）、黑市 5~7（必出改装或觉醒）。offer 字典用 `kind`（item/service/mod/awaken）+ `title/desc/rarity/icon/shelf`，`ui._make_shop_row` 只读这些字段。背包满时购买**不再拒买**，直接进入 `State.DESTROY` 丢弃替换，替换后回到商店面板（`destroy_and_take` 里判断 `shop_inside`）。
 
 - **平衡**：初始燃料 **270**、蓝条 **100**（2.5/s 回充）（1.4.0 由 500 收紧后定为 270）；每级经验 **100**（1.4.0 由 20 ×5）；推进 4/s、加力 **4.8/s（1.2×）**（均按实际 Δv），3× 推力，引擎极速 150 / 加力 212，初始槽 **6.6s**；点按加力冲量 **200 px/s / 0.8s 槽 / 0.55s CD**；护盾 20。导弹：普通弹 **150**，但第一个敌人（深度 1 炮塔）只有 **138**（略低于玩家基准 150），深度 2 起恢复 150。
-- **状态机**：`PLAYING / LEVELUP / SHOP / DESTROY / DEAD / REPLACE_SKILL / AWAKEN_CHOICE`；暂停由 `main.gd` 控制，`run.paused` 冻结模拟。`REPLACE_SKILL` 是技能槽满时选新技能的双槽对比面板，`choose_skill_replace` / `cancel_skill_replace` 负责收尾；`AWAKEN_CHOICE` 是双分支技能（脉冲）的觉醒二选一，`choose_awaken` / `cancel_awaken_choice` 负责收尾，取消同样退还这次升级。
+- **状态机**：`PLAYING / LEVELUP / SHOP / DESTROY / DEAD / REPLACE_SKILL / AWAKEN_CHOICE / WON`；暂停由 `main.gd` 控制，`run.paused` 冻结模拟。`REPLACE_SKILL` 是技能槽满时选新技能的双槽对比面板，`choose_skill_replace` / `cancel_skill_replace` 负责收尾；`AWAKEN_CHOICE` 是双分支技能（脉冲）的觉醒二选一，`choose_awaken` / `cancel_awaken_choice` 负责收尾，取消同样退还这次升级。
 - **存档**：`user://escape_gravity.cfg` 只保存设置与历史记录；没有中途存档 / 云存档 / meta 解锁。
 
 ## 常用命令
@@ -180,8 +188,8 @@ python3 tools/make_dist.py --platforms windows,linux
 
 改动运行逻辑后，至少完成：
 
-1. `RESULT: 311 checks, 0 failed`；导出包内再跑一次 `./build/linux/EscapeGravity.x86_64 --headless -- --selftest`。
-2. 用导出包重新生成截图；桌面 14 张（含 `13_aegis` / `14_twin` / `15_checkpoint`）+ 移动端 20:9 一张，检查标题居中、触屏按钮不重叠。
+1. `RESULT: 326 checks, 0 failed`；导出包内再跑一次 `./build/linux/EscapeGravity.x86_64 --headless -- --selftest`。
+2. 用导出包重新生成截图；桌面 16 张（含 `13_aegis` / `14_twin` / `15_checkpoint` / `16_boss` / `17_victory`）+ 移动端 20:9 一张，检查标题居中、触屏按钮不重叠。
 3. 无运行时绘制审计（应只有 `RenderingServer.frame_post_draw` 一条命中）：
    ```bash
    grep -rn "_draw\|draw_\(line\|circle\|arc\|polygon\|polyline\|string\|colored_polygon\)\|ColorRect\|Polygon2D\|Line2D" src/

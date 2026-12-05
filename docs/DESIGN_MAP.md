@@ -128,11 +128,11 @@
 | 吸取半径 | 260 | `run.absorb_radius=260`；进入即锁定 5s，并以 1200 px/s 直接追向飞船，40px 内拾取 |
 | XP | 小 1 / 大 3 | `MATTER_SMALL_XP/ BIG_XP`；大物质概率 1/3 |
 | 升级曲线 | 固定每 100 XP（1.4.0 由 20 ×5） | `XP_PER_LEVEL=100`；游玩中只累积 `pending_levels`，进入安全区才逐次弹卡（`_enter_safe` → `begin_levelup`） |
-| 升级池 | 修复 25%/100%、**护盾扩容 +6**、**蓝条扩容 +20/回能 +15%**、节能巡航、燃料上限 +40/+80、物品栏、代币 1/2/3、加力槽 +10%、加力推力 +7%、获得道具、技能（槽满走替换）、**四张流派改装卡**、**技能觉醒** | `Defs.roll_upgrades` 带权抽取，权重 ≤0 的卡不进卡池：`eco_cruise` 叠到 5 折后为 0、5 格后 `slot` 为 0、该流派三张改装全满后对应的 `mod_<school>` 为 0、没有 Lv3 技能时 `skill_awaken` 为 0；`slot` 只看 `item_slots < ITEM_SLOTS_MAX`，背包满时权重 **11**、未满 **6**；`skill_new` 在槽满时仍进池但带 `replace=true`（见 §5.2 与 §11）。1.6.0 起不再有单张全池随机的 `mod_card` |
+| 升级池 | 修复 25%/100%、**护盾扩容 +6**、**蓝条扩容 +20/回能 +15%**、节能巡航、燃料上限 +40/+80、物品栏、代币 1/2/3、加力槽 +10%、加力推力 +7%、获得道具、技能（槽满走替换）、**五张流派改装卡**、**技能觉醒** | `Defs.roll_upgrades` 带权抽取，权重 ≤0 的卡不进卡池：`eco_cruise` 叠到 5 折后为 0、5 格后 `slot` 为 0、该流派三张改装全满后对应的 `mod_<school>` 为 0、没有 Lv3 技能时 `skill_awaken` 为 0；`slot` 只看 `item_slots < ITEM_SLOTS_MAX`，背包满时权重 **11**、未满 **6**；`skill_new` 在槽满时仍进池但带 `replace=true`（见 §5.2 与 §11）。1.6.0 起不再有单张全池随机的 `mod_card`；1.7.0 新增 `mod_skip` |
 
 ### 5.1 核心改装（1.3.0 起，1.6.0 扩充）
 
-`run.mods: Dictionary`（id → 层数，上限 `EG.MOD_MAX_STACKS=3`），内容表在 `Defs.MODS`，分四流派共 **18 张**。1.6.0 起升级池按流派给卡（`mod_gravity` / `mod_deceive` / `mod_billiard` / `mod_trap`），商店黑市位仍从全部未满层改装里抽。
+`run.mods: Dictionary`（id → 层数，上限 `EG.MOD_MAX_STACKS=3`），内容表在 `Defs.MODS`，分五流派共 **23 张**。1.6.0 起升级池按流派给卡（`mod_gravity` / `mod_deceive` / `mod_billiard` / `mod_trap` / **`mod_skip`**），商店黑市位仍从全部未满层改装里抽。
 
 | 流派 | 改装 | 实现 |
 |---|---|---|
@@ -154,6 +154,11 @@
 | 陷阱阵列 | 共振奇点 | `_resonance_tick`：任一 `GravityAnchor` 与 `Decoy` 重叠 → 420px 内导弹 `speed = base_speed×1.6`、`life = 0`；`on_decoy_gone` 朝最近敌人甩射 |
 | 陷阱阵列 | 回收反应堆 | 导弹命中敌人/天体后 `recycle_reward()`：所有技能 CD -0.8s、+3 燃料 |
 | 陷阱阵列 | 战地整备 | `use_item_slot` 设 `free_boost_timer=3`；`_update_mods` 每帧写 `ship.boost_free`，`ship.step` 在免费窗口跳过加力槽与燃料扣除 |
+| 逃课流 | **抢跑喷口** | `_update_mods` 写 `ship.boost_burst_bonus / boost_burst_cd_bonus`；`ship._apply_boost_burst` 用它们改冲量（+40/层）与冷却（-0.12/层） |
+| 逃课流 | **滑流规避** | `hurt_ship`：速度 ≥350 时 `amount *= max(0.40, 1-0.12×层数)` |
+| 逃课流 | **刮削弹头** | `damage_enemy`：`apply_hit` 之后额外 `e.hp -= 2×层数` 并计入 `dealt`（无视护盾/正面减伤） |
+| 逃课流 | **末路续航** | `_update_mods`：护盾 <30% 且 `skip_low_timer<=0` 时回 2×层数 盾、4×层数 蓝，间隔 5s |
+| 逃课流 | **跳站协议** | `_enter_safe` 额外 +20% 燃料并回满加力槽；`_enter_checkpoint` 额外 +1 代币 |
 
 ### 5.2 技能超载觉醒（1.3.0）
 
@@ -287,7 +292,9 @@ offer 字典：`kind`（`item` / `service` / `mod` / `awaken`）、`title`、`de
 | 修整区刷新 | 击败敌人后立即刷新安全区与商店（无倒计时），取代旧的 10s / 26s 计时 | 文档只给初始距离与“击败后安全时间”；立即刷新让修整区始终随战线前移，且玩家不必空场等待 |
 | 安全区捕获 | 700px 影响圈内持续捕获，不限于燃料 0；进圈后停靠 | 文档“无动力时会把玩家吸进去”；燃料 0 时也成立，且不会把高速玩家甩飞。停靠完成（补满燃料并停稳）后 `Zone.docked` 置位，安全区对本船收手，离开不再被反向刹车按住 |
 | 燃料耗尽倒计时 | 12s | 文档只说“判定结束”，未给时间；给玩家漂移/抓安全区的机会 |
-| 一局上限 | 无（无限深度） | 肉鸽循环；记录最佳深度 |
+| 一局上限 | **30 层普通敌人 + 最终旗舰**（1.7.0 由“无限深度”改为有限终局） | 无限深度没有终点，检查站与“逃课”缺少目标；有限终局让第 10 个检查站、最终旗舰与通关有意义，记录仍保存最佳深度/杀敌 |
+| 最终旗舰 / 最终检查站 | 普通敌人止步深度 30；进入第 10 个检查站立即刷 900 血固定旗舰；检查站导弹跳过旗舰；旗舰倒下后在身后 1600px 刷最终检查站，进入即通关（`State.WON`） | 给“逃课流”一个必须面对的终点：不能跳、不能清，只能刮；同时避免无限刷怪导致玩法没有收束 |
+| 逃课流 | 第五学校 `skip`：抢跑喷口 / 滑流规避 / 刮削弹头 / 末路续航 / 跳站协议；没有爆发伤害 | 把“机动到检查站、终局刮痧”做成可主动选的 build；弱点（清场慢、终局久）是设计的一部分 |
 | 存档 | 设置 + 最佳记录；无中途存档 | 发行版最小持久化；避免存档兼容负担 |
 | 代币上限 | 99 | 防止数值溢出与图标溢出 |
 | 蓝条独立 | 技能专用 100 点、2.5/s 回充；安全区回满、检查站回满 | 把“移动续航”和“技能频率”拆成两条资源：引擎烧燃料、技能烧蓝条，互相不再挤占；安全检查站提供不同档位的补给 |
@@ -298,7 +305,7 @@ offer 字典：`kind`（`item` / `service` / `mod` / `awaken`）、`title`、`de
 | 系统 | 文件 | 关键函数 |
 |---|---|---|
 | 应用状态 / 过场 / 截图 | `main.gd` | `start_run` / `show_menu` / `toggle_pause` / `_run_shots` |
-| 单局 | `run.gd` | `simulate` / `spawn_enemy` / `_make_attacker` / `roll_enemy_ammo` / `_resolve_collisions` / `damage_enemy` / `kill_enemy` / `_zone_checks` / `_refresh_rest_zones` / `cast_skill` / `choose_upgrade` / `_apply_upgrade` / `_roll_shop` / `_update_mods` / `on_anchor_gone` / `choose_skill_replace` |
+| 单局 | `run.gd` | `simulate` / `spawn_enemy` / `_spawn_final_boss` / `_spawn_final_checkpoint` / `_win` / `_make_attacker` / `roll_enemy_ammo` / `_resolve_collisions` / `damage_enemy` / `kill_enemy` / `_zone_checks` / `_refresh_rest_zones` / `cast_skill` / `choose_upgrade` / `_apply_upgrade` / `_roll_shop` / `_update_mods` / `on_anchor_gone` / `choose_skill_replace` |
 | 星系 | `galaxy.gd` | `ensure_around` / `gravity_at` / `find_unexplored_point` / `mark_view` |
 | 隐藏路线 | `route.gd` | `ensure_ahead` / `enemy_at` / `safe_at` / `shop_at` / `body_anchors_in_chunk` |
 | 天体 | `gravity_body.gd` | `gravity_at` / `surface_gravity` |
