@@ -2409,16 +2409,27 @@ func _test_bot_playability() -> Dictionary:
 	var invuln_runs := 0
 	var invuln_kills := 0
 	var normal_kills := 0
+	var normal_runs := 0
+	var normal_survives := 0
 	for a in attempts:
 		if a["invuln"]:
 			invuln_runs += 1
 			if a["killed"]:
 				invuln_kills += 1
-		elif a["killed"]:
-			normal_kills += 1
+		else:
+			normal_runs += 1
+			# 打掉敌人提前结束也算活着；判据只看是否进入 DEAD。
+			if int(a["state"]) != Run.State.DEAD:
+				normal_survives += 1
+			if a["killed"]:
+				normal_kills += 1
 	_check("无敌机器人能靠诱导击毁炮塔（验证核心循环）", invuln_kills >= 2, "invuln kills %d/%d" % [invuln_kills, invuln_runs])
-	_check("普通机器人也能至少击毁一次炮塔", normal_kills >= 1, "normal kills %d/3" % normal_kills)
-	return {"attempts": attempts, "invuln_kills": invuln_kills, "normal_kills": normal_kills}
+	# 1.6.0 起导弹不再按秒脱锁，脆皮船要靠“急转 + 点按加力”甩指向活下来；
+	# 伤害循环由无敌机器人 / 靶场验证，这里验证普通机器人撑得住第一个遭遇战。
+	_check("普通机器人能靠点按加力撑过首个遭遇战（不被击穿）",
+		normal_survives >= 2, "normal survived %d/%d (kills %d)" % [normal_survives, normal_runs, normal_kills])
+	return {"attempts": attempts, "invuln_kills": invuln_kills,
+		"normal_survives": normal_survives, "normal_kills": normal_kills}
 
 func _bot_attempt(seed_value: int, orbit_radius: float, invuln: bool) -> Dictionary:
 	var r := _new_run(seed_value)
