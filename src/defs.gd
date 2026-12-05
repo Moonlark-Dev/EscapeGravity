@@ -151,6 +151,7 @@ const MOD_SCHOOLS := {
 	"deceive": {"name": "欺骗劫持流", "icon": "icon_mod_deceive", "color": Color("ff3d81")},
 	"billiard": {"name": "星体台球流", "icon": "icon_mod_billiard", "color": Color("ffb347")},
 	"trap": {"name": "陷阱阵列流", "icon": "icon_mod_trap", "color": Color("8b5cf6")},
+	"skip": {"name": "逃课流", "icon": "icon_skill_dash", "color": Color("5cf2a8")},
 }
 
 const MODS := {
@@ -226,6 +227,27 @@ const MODS := {
 		"name": "战地整备", "school": "trap", "rarity": "epic",
 		"desc": "使用任何消耗品后 3 秒内，加力不消耗加力槽与燃料。",
 	},
+	# E 逃课流：没有爆发伤害，靠机动跳过战斗、靠真伤磨掉最终 boss。
+	"skip_afterburner": {
+		"name": "抢跑喷口", "school": "skip", "rarity": "rare",
+		"desc": "点按加力的瞬时冲量 +40（每层），冷却 -0.12 秒（每层）；比敌人先到检查站才是逃课。",
+	},
+	"skip_slipstream": {
+		"name": "滑流规避", "school": "skip", "rarity": "rare",
+		"desc": "速度 ≥350 时受到的伤害降低 12%（每层，最多 36%）。",
+	},
+	"skip_scrape": {
+		"name": "刮削弹头", "school": "skip", "rarity": "epic",
+		"desc": "每次对敌命中额外造成 2 点真实伤害（每层，无视护盾与正面减伤）。",
+	},
+	"skip_last_stand": {
+		"name": "末路续航", "school": "skip", "rarity": "epic",
+		"desc": "护盾低于 30% 时，每 5 秒恢复 2 点护盾与 4 点蓝条（每层）。",
+	},
+	"skip_beacon": {
+		"name": "跳站协议", "school": "skip", "rarity": "legend",
+		"desc": "进入安全区额外恢复 20% 燃料并回满加力槽；进入检查站额外获得 1 枚代币。",
+	},
 }
 
 const MOD_ORDER := [
@@ -233,6 +255,7 @@ const MOD_ORDER := [
 	"proximity_charge", "inertia_hack", "chain_detonation", "signal_amp", "ghost_lock",
 	"mass_driver", "trojan", "gravity_belt", "vector_pulse", "ricochet",
 	"resonance", "recycle_reactor", "battlefield_ready",
+	"skip_afterburner", "skip_slipstream", "skip_scrape", "skip_last_stand", "skip_beacon",
 ]
 
 const UPGRADES := {
@@ -256,6 +279,7 @@ const UPGRADES := {
 	"mod_deceive": {"title": "劫持改装", "desc": "获得一张欺骗劫持流改装芯片。", "rarity": "epic", "icon": "icon_mod_deceive"},
 	"mod_billiard": {"title": "台球改装", "desc": "获得一张星体台球流改装芯片。", "rarity": "epic", "icon": "icon_mod_billiard"},
 	"mod_trap": {"title": "陷阱改装", "desc": "获得一张陷阱阵列流改装芯片。", "rarity": "epic", "icon": "icon_mod_trap"},
+	"mod_skip": {"title": "逃课改装", "desc": "获得一张逃课流改装芯片。", "rarity": "epic", "icon": "icon_skill_dash"},
 	"skill_awaken": {"title": "超载觉醒", "desc": "让一个 Lv3 技能觉醒新的形态。", "rarity": "legend", "icon": "icon_awaken"},
 }
 

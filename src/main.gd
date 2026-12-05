@@ -172,7 +172,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				menu.build("title")
 				get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("restart") and run != null and run.state == Run.State.DEAD:
+	if event.is_action_pressed("restart") and run != null \
+			and (run.state == Run.State.DEAD or run.state == Run.State.WON):
 		retry()
 		get_viewport().set_input_as_handled()
 		return
@@ -440,12 +441,53 @@ func _run_shots(dir: String) -> void:
 	await _wait_frames(6)
 	await _snap(dir, "07_levelup")
 
-	# game over
+	# 1.7.0：最终 boss + 最终检查站通关
 	hud.hide_levelup()
 	run.state = Run.State.PLAYING
+	if run.checkpoint_zone != null:
+		run.checkpoint_zone.remove()
+		run.checkpoint_zone = null
+	if run.safe_zone != null:
+		run.safe_zone.remove()
+		run.safe_zone = null
+	if run.shop_zone != null:
+		run.shop_zone.remove()
+		run.shop_zone = null
+	run.ship.position = Vector2(12000, 9000)
+	run.camera.position = run.ship.position
+	run.ship.vel = Vector2.ZERO
+	run.depth = EG.FINAL_BOSS_DEPTH
+	run.final_boss_spawned = false
+	run.final_boss_dead = false
+	run.spawn_enemy()
+	if run.current_enemy != null:
+		run.current_enemy.position = run.ship.position + Vector2(0, -520)
+		run.current_enemy.fire_timer = 99.0
+		run.current_enemy.reveal()
+	run.paused = true
+	await _wait_frames(6)
+	await _snap(dir, "09_boss")
+
+	# 通关面板
+	run.paused = false
+	if run.current_enemy != null:
+		run.current_enemy.hp = 1.0
+		run.damage_enemy(run.current_enemy, 999.0, run.current_enemy.position, true)
+	if run.checkpoint_zone != null:
+		run.ship.position = run.checkpoint_zone.position
+		run._zone_checks()
+	elif run.final_boss_dead:
+		run._win()
+	await _wait_frames(8)
+	await _snap(dir, "10_victory")
+
+	# game over（回到普通结算面板，方便对比）
+	hud.clear_overlay()
+	run.state = Run.State.PLAYING
+	run.ship.visible = true
 	run.die("护盾击穿")
 	await _wait_frames(8)
-	await _snap(dir, "08_gameover")
+	await _snap(dir, "11_gameover")
 
 	await _wait_frames(2)
 	get_tree().quit()

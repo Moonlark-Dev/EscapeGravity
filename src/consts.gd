@@ -396,6 +396,43 @@ const CHECKPOINT_ENEMY_RATE_MULT := 1.25
 const CHECKPOINT_DRONE_SPEED_MULT := 1.20
 const CHECKPOINT_DRONE_TURN_MULT := 1.30
 
+# ---- 终局：有限敌人 + 最终 boss + 最终检查站 ----
+## 1.7.0：一局不再是无限深。路线前 30 段是普通敌人（深度 1~30），
+## 最后一个检查站（第 10 个，落在深度 30 的路线段上）过去之后立即刷新
+## 最终 boss；这个 boss 不能被检查站导弹清掉、也没有任何路线节点可以
+## 跳过它——击败它才会在它身后刷出最终检查站，抵达即通关。
+## 逃课流因此有存在的意义：靠机动一路跳战斗到检查站，最后用低 DPS
+## 把这条固定血量的旗舰刮掉；它的缺点也正在这一段“刮痧”。
+const RUN_NORMAL_LAST := 30          # 普通敌人的最后一层
+const FINAL_BOSS_DEPTH := 31         # 最终 boss 所在深度（普通敌人之后）
+const FINAL_CHECKPOINT_LEG := 30     # 最终检查站的哨兵段号（不会与真实路线段重合）
+const FINAL_BOSS_RADIUS := 520.0
+const FINAL_BOSS_HP := 900.0         # 固定血量、不随深度成长：把最后一战拉成刮痧
+const FINAL_BOSS_FIRE_OUT := 4.2
+const FINAL_BOSS_FIRE_IN := 1.6
+const FINAL_BOSS_BURST := 3
+const FINAL_BOSS_OVERHEAT := 2.6
+const FINAL_BOSS_SPEED_OUT := 110.0
+const FINAL_BOSS_SPEED_IN := 6.0
+const FINAL_BOSS_MAX_LOCKED := 4
+const FINAL_CHECKPOINT_DIST := 1600.0   # 最终检查站落在 boss 身后这么远
+
+# ---- 逃课流（skip）----
+## 定位：用机动性跳过战斗、赶在被打死之前到检查站；终局只能靠低 DPS
+## 刮掉最终 boss。改装围绕“加力机动 / 高速减伤 / 真伤刮削 / 低血续航 /
+## 跳站补给”展开，没有任何爆发伤害手段。
+const SKIP_BURST_BONUS := 40.0        # 抢跑喷口：点按加力冲量每层 +40 px/s
+const SKIP_BURST_CD := 0.12           # 抢跑喷口：点按加力冷却每层 -0.12 秒
+const SKIP_SLIPSTREAM_SPEED := 350.0  # 滑流规避：触发速度
+const SKIP_SLIPSTREAM_DR := 0.12      # 滑流规避：每层减伤 12%（最多 36%）
+const SKIP_SCRAPE_DMG := 2.0          # 刮削弹头：每次命中额外真实伤害
+const SKIP_LOW_SHIELD := 0.30         # 末路续航：护盾低于 30% 时触发
+const SKIP_LOW_HEAL := 2.0            # 末路续航：每层回复的护盾
+const SKIP_LOW_ENERGY := 4.0          # 末路续航：每层回复的蓝条
+const SKIP_LOW_INTERVAL := 5.0        # 末路续航：触发间隔
+const SKIP_SAFE_FUEL := 0.20          # 跳站协议：安全区额外回 20% 燃料
+const SKIP_CHECKPOINT_TOKEN := 1      # 跳站协议：检查站额外给 1 枚代币
+
 # ---- Skills ----
 const PULSE_CD := 5.0
 const PULSE_FUEL := 10.0

@@ -2,7 +2,7 @@ class_name Run
 extends Node2D
 ## One run of Escape Gravity. Owns the world, the state machine and the rules.
 
-enum State { PLAYING, LEVELUP, SHOP, DESTROY, DEAD, REPLACE_SKILL, AWAKEN_CHOICE }
+enum State { PLAYING, LEVELUP, SHOP, DESTROY, DEAD, REPLACE_SKILL, AWAKEN_CHOICE, WON }
 
 var main
 var hud
@@ -36,6 +36,12 @@ var checkpoint_inside := false
 var checkpoint_leg := -1
 var _checkpoint_enrage_warned := false
 var current_enemy: Enemy = null
+## 终局：普通敌人打到深度 RUN_NORMAL_LAST 后刷出最终 boss；boss 倒下才会
+## 出现最终检查站，进入即通关。
+var final_boss_spawned := false
+var final_boss_dead := false
+var final_boss_pos := Vector2.ZERO
+var skip_low_timer := 0.0
 var shop_open := false
 var shop_inside := false
 var shop_stock: Array = []
@@ -173,6 +179,63 @@ func _spawn_next_checkpoint(announce: bool = true) -> void:
 		hud.toast("检查站信标已同步 · 靠近时敌人会狂暴", Color(0.55, 0.82, 1.0), 3.0)
 		hud.emphasize_radar()
 	Audio.play("sfx_safezone", -9.0)
+
+## 最终 boss：只在深度 FINAL_BOSS_DEPTH 刷一次，固定血量、不吃深度成长，
+## 也不吃精英词缀。检查站导弹（`_checkpoint_fire`）会跳过它——没有路线
+## 节点能绕过它，最终检查站只有在它倒下后才会出现。
+func _spawn_final_boss() -> void:
+	if final_boss_spawned or final_boss_dead or state == State.WON:
+		return
+	final_boss_spawned = true
+	depth = EG.FINAL_BOSS_DEPTH
+	var e := _make_attacker("boss", false)
+	e.position = _next_enemy_position(e)
+	e.fire_timer = 2.4
+	world.add_child(e)
+	enemies.append(e)
+	current_enemy = e
+	final_boss_pos = e.position
+	safe_timer = 0.0
+	next_enemy_timer = 0.0
+	shake = maxf(shake, 1.0)
+	Audio.play("sfx_alarm", -3.0)
+	if hud != null:
+		hud.toast("最终旗舰已现身 · 无法绕过 · 击败它才能抵达最终检查站", EG.C_MAGENTA, 3.6)
+		hud.emphasize_radar()
+
+## 最终检查站：落在 boss 身后一个固定距离，进入即通关。它复用普通检查站
+## 的站体/雷达标记与修盾逻辑，用 `checkpoint_leg` 的哨兵值区分。
+func _spawn_final_checkpoint() -> void:
+	var dir: Vector2 = route.forward if route != null else Vector2.RIGHT
+	var p: Vector2 = _place_zone_point(final_boss_pos + dir * EG.FINAL_CHECKPOINT_DIST)
+	if checkpoint_zone != null and is_instance_valid(checkpoint_zone):
+		checkpoint_zone.remove()
+		checkpoint_zone = null
+	checkpoint_inside = false
+	checkpoint_leg = EG.FINAL_CHECKPOINT_LEG
+	checkpoint_zone = make_zone("checkpoint", p)
+	if hud != null:
+		hud.toast("最终检查站已出现 · 抵达即通关", EG.C_MINT, 3.2)
+		hud.emphasize_radar()
+	Audio.play("sfx_safezone", -4.0)
+
+## 通关：冻结模拟、记录本局并打开结算面板（与死亡面板共用，用 won 标记标题）。
+func _win() -> void:
+	if state == State.DEAD or state == State.WON:
+		return
+	state = State.WON
+	player_hidden = false
+	Audio.fade_music(-14.0, 0.8)
+	Audio.play("sfx_upgrade", -2.0)
+	Audio.loop_sfx("sfx_thrust", false)
+	if not test_mode:
+		Store.record_run(depth, level, kills, run_time)
+	var summary := get_summary("抵达最终检查站")
+	summary["won"] = true
+	if hud != null:
+		hud.set_info_hidden(false)
+		hud.set_safe_mode(false)
+		hud.show_gameover(summary)
 
 # ---------------------------------------------------------------- nodes
 
@@ -467,7 +530,11 @@ func is_elite_depth(d: int) -> bool:
 	return (d - EG.ELITE_DEPTH_START) % EG.ELITE_EVERY == 0
 
 func spawn_enemy() -> void:
-	if current_enemy != null or state == State.DEAD:
+	if current_enemy != null or state == State.DEAD or state == State.WON:
+		return
+	# 普通敌人只到 RUN_NORMAL_LAST；之后只可能是最终 boss。
+	if depth >= EG.FINAL_BOSS_DEPTH:
+		_spawn_final_boss()
 		return
 	var kind := enemy_kind_for_depth(depth)
 	var elite := is_elite_depth(depth)
@@ -532,6 +599,16 @@ func _make_attacker(kind: String, elite: bool) -> Enemy:
 			e.speed_in = EG.AEGIS_SPEED_IN
 			e.max_locked = EG.MISSILE_MAX_LOCKED
 			e.facing = rng.randf() * TAU
+		"boss":
+			e.radius = EG.FINAL_BOSS_RADIUS
+			base_hp = EG.FINAL_BOSS_HP
+			e.fire_out = EG.FINAL_BOSS_FIRE_OUT
+			e.fire_in = EG.FINAL_BOSS_FIRE_IN
+			e.burst = EG.FINAL_BOSS_BURST
+			e.overheat_time = EG.FINAL_BOSS_OVERHEAT
+			e.speed_out = EG.FINAL_BOSS_SPEED_OUT
+			e.speed_in = EG.FINAL_BOSS_SPEED_IN
+			e.max_locked = EG.FINAL_BOSS_MAX_LOCKED
 		"singularity":
 			e.radius = EG.RIG_RADIUS
 			base_hp = EG.RIG_HP
@@ -564,7 +641,8 @@ func _make_attacker(kind: String, elite: bool) -> Enemy:
 			e.speed_out = EG.TURRET_SPEED_OUT
 			e.speed_in = EG.TURRET_SPEED_IN
 			e.max_locked = EG.MISSILE_MAX_LOCKED
-	var growth: float = 1.0 + EG.DEPTH_HP_GROWTH * float(depth - 1)
+	# 最终 boss 使用固定血量：它是“刮痧”的靶子，不能再吃深度成长。
+	var growth: float = 1.0 if kind == "boss" else 1.0 + EG.DEPTH_HP_GROWTH * float(depth - 1)
 	e.max_hp = base_hp * growth * (EG.ELITE_HP_MULT if elite else 1.0)
 	var rate: float = maxf(0.62, 1.0 - EG.DEPTH_RATE_GROWTH * float(depth - 1))
 	e.fire_out *= rate
@@ -689,7 +767,11 @@ func _enemy_spawn_blocked(p: Vector2, e: Enemy) -> bool:
 func _update_spawns(delta: float) -> void:
 	if test_mode:
 		return
-	if current_enemy == null and enemies.size() == 0 and safe_timer <= 0.0 and next_enemy_timer <= 0.0:
+	# 普通敌人只刷到 RUN_NORMAL_LAST；boss 只会在它自己那一层刷一次，
+	# 倒下之后不再刷新任何主敌人。
+	var can_spawn: bool = depth <= EG.RUN_NORMAL_LAST \
+		or (depth == EG.FINAL_BOSS_DEPTH and not final_boss_spawned)
+	if can_spawn and current_enemy == null and enemies.size() == 0 and safe_timer <= 0.0 and next_enemy_timer <= 0.0:
 		spawn_enemy()
 
 	# 自杀无人机：玩家视野里没有安全区/商店时才刷新，每 8 秒成对出现，
@@ -1147,6 +1229,17 @@ func _update_mods(delta: float) -> void:
 		var st := float(mod_stacks("slingshot_core"))
 		ship.heal(EG.MOD_SLINGSHOT_SHIELD * st * delta)
 		ship.energy = minf(ship.energy_max, ship.energy + EG.MOD_SLINGSHOT_ENERGY * st * delta)
+	# 逃课流：机动性来自点按加力，生存来自高速减伤与低血时的自动修复。
+	var skip_boost := float(mod_stacks("skip_afterburner"))
+	ship.boost_burst_bonus = EG.SKIP_BURST_BONUS * skip_boost
+	ship.boost_burst_cd_bonus = EG.SKIP_BURST_CD * skip_boost
+	skip_low_timer = maxf(0.0, skip_low_timer - delta)
+	var last_stand := float(mod_stacks("skip_last_stand"))
+	if last_stand > 0.0 and ship.shield < ship.shield_max * EG.SKIP_LOW_SHIELD:
+		if skip_low_timer <= 0.0:
+			ship.heal(EG.SKIP_LOW_HEAL * last_stand)
+			ship.energy = minf(ship.energy_max, ship.energy + EG.SKIP_LOW_ENERGY * last_stand)
+			skip_low_timer = EG.SKIP_LOW_INTERVAL
 	free_boost_timer = maxf(0.0, free_boost_timer - delta)
 	ship.boost_free = has_mod("battlefield_ready") and free_boost_timer > 0.0
 	_update_absorb()
@@ -1497,6 +1590,13 @@ func damage_enemy(e: Enemy, amount: float, pos: Vector2, big_fx: bool, ignore_sh
 		return
 	var res: Dictionary = e.apply_hit(amount, pos, ignore_shield)
 	var dealt: float = float(res.get("damage", amount))
+	# 逃课流「刮削弹头」：每次命中额外真伤，无视偏导母舰正面减伤——逃课流
+	# 没有爆发，只能靠这点固定伤害把最终 boss 慢慢磨掉。
+	var scrape := float(mod_stacks("skip_scrape"))
+	if scrape > 0.0:
+		var bonus: float = EG.SKIP_SCRAPE_DMG * scrape
+		e.hp -= bonus
+		dealt += bonus
 	stats.damage += dealt
 	stats.hits += 1
 	Fx.explosion(fx_layer, pos, 0.55 if big_fx else 0.42, false)
@@ -1563,6 +1663,15 @@ func kill_enemy(e: Enemy) -> void:
 	if rng.randf() < 0.25 or e.in_view or e.elite:
 		tokens = mini(EG.MAX_TOKENS, tokens + 1)
 		Fx.text(fx_layer, pos + Vector2(0, -60), "+1 代币", EG.C_MAGENTA, 20)
+	# 最终 boss：不推进普通深度、不刷新修整区，只把最终检查站放到它身后。
+	if e.kind == "boss":
+		final_boss_dead = true
+		depth = EG.FINAL_BOSS_DEPTH
+		_spawn_final_checkpoint()
+		if hud != null:
+			hud.toast("最终旗舰已击毁 · 最终检查站就在它身后", EG.C_MINT, 3.2)
+		Audio.play("sfx_upgrade", -4.0)
+		return
 	depth += 1
 	_refresh_rest_zones()
 	safe_timer = EG.DEPTH_SAFE_TIME
@@ -1617,6 +1726,11 @@ func hurt_ship(amount: float, source: String = "") -> void:
 	last_damage_source = source
 	if ship.invuln > 0.0:
 		return
+	# 逃课流「滑流规避」：高速滑行时减伤——这是它“赶在被打死之前到检查站”的
+	# 主要生存手段，低速贴脸时仍然脆。
+	var slip := float(mod_stacks("skip_slipstream"))
+	if slip > 0.0 and ship.vel.length() >= EG.SKIP_SLIPSTREAM_SPEED:
+		amount *= maxf(0.40, 1.0 - EG.SKIP_SLIPSTREAM_DR * slip)
 	var dead := ship.take_damage(amount)
 	shake = maxf(shake, 0.5)
 	if hud != null:
@@ -1670,6 +1784,7 @@ func get_summary(reason: String) -> Dictionary:
 		"matter": stats["matter"],
 		"hits": stats["hits"],
 		"best_depth": Store.best_depth,
+		"won": state == State.WON,
 	}
 
 # ---------------------------------------------------------------- matter / xp
@@ -2302,7 +2417,7 @@ func _apply_upgrade(card: Dictionary) -> void:
 			ship.boost_mult *= 1.07
 		"item":
 			add_item(card.get("item_id", "fuel"))
-		"mod_gravity", "mod_deceive", "mod_billiard", "mod_trap":
+		"mod_gravity", "mod_deceive", "mod_billiard", "mod_trap", "mod_skip":
 			add_mod(str(card.get("mod_id", "gravity_turbine")))
 		"skill_awaken":
 			_apply_awaken(str(card.get("skill_id", "pulse")), str(card.get("awaken", "")))
@@ -2369,6 +2484,10 @@ func _enter_safe() -> void:
 	for met in meteors.duplicate():
 		remove_meteor(met, false)
 	meteors.clear()
+	# 跳站协议：安全区额外补 20% 燃料并回满加力槽，让逃课流能继续赶路。
+	if has_mod("skip_beacon"):
+		ship.fuel = minf(ship.fuel_max, ship.fuel + ship.fuel_max * EG.SKIP_SAFE_FUEL)
+		ship.boost_full()
 	Audio.play("sfx_safezone", -3.0)
 	if hud != null:
 		hud.toast("进入安全区 · 燃料 +%d%% · 能量回满" % roundi(EG.SAFE_FUEL_REFILL_RATIO * 100.0), EG.C_MINT, 2.6)
@@ -2397,6 +2516,20 @@ func _leave_safe() -> void:
 ## 进入检查站：燃料/蓝条全满、导弹与陨石清空、站体发射导弹击毁已经刷新的
 ## 敌人，并把路线游标推到检查站所在段（之前的敌人/商店/安全区全部跳过）。
 func _enter_checkpoint() -> void:
+	# 最终检查站：进入即通关，不再走普通的“清空域/跳游标”流程。
+	if checkpoint_leg == EG.FINAL_CHECKPOINT_LEG:
+		checkpoint_inside = true
+		checkpoint_zone.entered = true
+		checkpoint_zone.set_entered(true)
+		player_hidden = true
+		ship.refill_checkpoint()
+		ship.boost_full()
+		for m in missiles.duplicate():
+			if not m.dead:
+				m.remove()
+		missiles.clear()
+		_win()
+		return
 	checkpoint_inside = true
 	checkpoint_zone.entered = true
 	checkpoint_zone.set_entered(true)
@@ -2427,6 +2560,16 @@ func _enter_checkpoint() -> void:
 		hud.set_info_hidden(true)
 		hud.set_safe_mode(true)
 		hud.flash(Color(0.5, 0.8, 1.0, 0.3), 0.3)
+	# 跳站协议：检查站额外给 1 枚代币（修盾/购物都是逃课流的续航来源）。
+	if has_mod("skip_beacon"):
+		tokens = mini(EG.MAX_TOKENS, tokens + EG.SKIP_CHECKPOINT_TOKEN)
+	# 倒数第二个检查站（深度 30 那段）：过去之后立即刷新最终 boss，
+	# 并把路线推进到 boss 所在层，本段剩余敌人不再补刷。
+	if checkpoint_leg == EG.RUN_NORMAL_LAST - 1 and not final_boss_spawned:
+		depth = maxi(depth, EG.FINAL_BOSS_DEPTH)
+		if route != null:
+			route.next_enemy = maxi(route.next_enemy, EG.FINAL_BOSS_DEPTH - 1)
+		_spawn_final_boss()
 	if pending_levels > 0 and state == State.PLAYING:
 		begin_levelup()
 
@@ -2442,6 +2585,9 @@ func _leave_checkpoint() -> void:
 		hud.toast("离开检查站 · 下一个信标已标记", Color(0.55, 0.85, 1.0), 2.4)
 		hud.set_info_hidden(false)
 		hud.set_safe_mode(false)
+	# 倒数第二个检查站之后是最终 boss / 最终检查站，不再预生成普通信标。
+	if checkpoint_leg >= EG.RUN_NORMAL_LAST - 1:
+		return
 	_spawn_next_checkpoint(true)
 
 ## 站体导弹：已经刷新的敌人逐个被点名击毁（不计击杀/深度，进度由游标跳跃接管）。
@@ -2450,6 +2596,9 @@ func _checkpoint_fire() -> int:
 	var n := 0
 	for e in enemies.duplicate():
 		if e == null or not is_instance_valid(e) or e.dead:
+			continue
+		# 最终 boss 不能被检查站导弹跳过：它是本局唯一的必经目标。
+		if e.kind == "boss":
 			continue
 		var pos: Vector2 = e.position
 		_checkpoint_strike_visual(pos)

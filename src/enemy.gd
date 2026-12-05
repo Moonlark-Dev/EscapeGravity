@@ -69,16 +69,16 @@ var _rng := RandomNumberGenerator.new()
 
 const SPRITE_R := {
 	"turret": 400.0, "nest": 124.0, "aegis": 360.0,
-	"singularity": 320.0, "twin": 210.0,
+	"singularity": 320.0, "twin": 210.0, "boss": 400.0,
 }
 ## 贴图文件名与 kind 不同名（kind 是玩法标识，贴图是美术资源）。
 const SPRITE_NAME := {
 	"turret": "turret", "nest": "nest", "aegis": "carrier",
-	"singularity": "singularity_rig", "twin": "pylon",
+	"singularity": "singularity_rig", "twin": "pylon", "boss": "turret",
 }
 const NAMES := {
 	"turret": "炮塔", "nest": "导弹巢", "aegis": "偏导母舰",
-	"singularity": "引力阱舰", "twin": "双子中继站",
+	"singularity": "引力阱舰", "twin": "双子中继站", "boss": "最终旗舰",
 }
 const AFFIX_NAMES := {
 	"point_defense": "拦截点防", "phase_blink": "相位跃迁", "volatile": "超载殉爆",
@@ -120,6 +120,14 @@ func _ready() -> void:
 			_glow.modulate = Color(1.0, 0.72, 0.35, 0.12)
 			_ember.scale = Vector2.ONE * 0.8
 			_ember.modulate = Color(1.0, 0.6, 0.25, 0.0)
+		"boss":
+			# 最终旗舰复用炮塔贴图放大 1.3 倍，叠一层更大的金色辉光；
+			# 仍是一张预渲染 PNG，没有任何运行时绘制。
+			_glow.scale = Vector2.ONE * 5.0
+			_glow.modulate = Color(1.0, 0.62, 0.3, 0.14)
+			_ember.texture = Assets.world("turret_ember")
+			_ember.scale = Vector2.ONE * (radius / 384.0)
+			_ember.modulate = Color(1.0, 0.35, 0.2, 0.0)
 	_glow_base = _glow.modulate
 	add_child(_glow)
 	add_child(_sprite)
@@ -582,6 +590,8 @@ func _visual(delta: float) -> void:
 	match kind:
 		"turret":
 			_sprite.rotation += delta * 0.025
+		"boss":
+			_sprite.rotation += delta * 0.012
 		"nest":
 			_sprite.rotation += delta * 0.18
 			_sprite.position = Vector2(0, sin(_t * 1.7) * 6.0)
@@ -609,6 +619,8 @@ func _visual(delta: float) -> void:
 	var base := Color(1.0, 1.0, 1.0)
 	if kind == "turret":
 		base = Color(0.70, 0.79, 0.92)
+	elif kind == "boss":
+		base = Color(1.0, 0.82, 0.62)
 	if hit_flash > 0.0:
 		_sprite.modulate = Color(2.0, 2.0, 2.0, 1.0)
 		_glow.modulate = Color(_glow_base.r, _glow_base.g, _glow_base.b, _glow.modulate.a)

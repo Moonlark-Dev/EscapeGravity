@@ -46,6 +46,8 @@ func run_tests() -> void:
 	_test_shop_shelves()
 	_test_content_smoke()
 	_test_initial_map()
+	_test_endgame()
+	_test_skip_school()
 	var bot := await _test_bot_playability()
 	var long := _test_long_run_balance()
 	_test_school_late_dps()
@@ -1229,14 +1231,15 @@ func _test_gravity_cycle() -> void:
 		"shield=%.2f energy=%.1f" % [r2.ship.shield, r2.ship.energy])
 	r2.orbit_assist = false
 
-	# 流派出卡：四张改装卡只会抽出对应流派，绝不满池乱给。
-	var got := {"gravity": 0, "deceive": 0, "billiard": 0, "trap": 0}
+	# 流派出卡：五张改装卡只会抽出对应流派，绝不满池乱给。
+	var got := {"gravity": 0, "deceive": 0, "billiard": 0, "trap": 0, "skip": 0}
 	for school in got.keys():
 		var mid: String = r2.roll_mod_in_school(str(school), r2.rng)
 		if Defs.MODS.has(mid) and str(Defs.MODS[mid]["school"]) == str(school):
 			got[school] = 1
-	_check("四流派改装卡只抽本流派改装",
-		int(got["gravity"]) + int(got["deceive"]) + int(got["billiard"]) + int(got["trap"]) == 4,
+	_check("五流派改装卡只抽本流派改装",
+		int(got["gravity"]) + int(got["deceive"]) + int(got["billiard"]) + int(got["trap"])
+		+ int(got["skip"]) == 5,
 		str(got))
 	_check("新技能骇入协议有两条觉醒分支", Defs.awaken_branches("hijack").size() == 2)
 	# 新成长卡：护盾/蓝条扩容与四张流派出卡。
@@ -1248,10 +1251,11 @@ func _test_gravity_cycle() -> void:
 		"max=%.1f" % r2.ship.shield_max)
 	_check("蓝条扩容卡 +20 上限并提高回能",
 		absf(r2.ship.energy_max - (em + EG.ENERGY_MAX_CARD)) < 0.01 and r2.ship.energy_regen_mult > 1.0)
-	_check("升级池含护盾/蓝条扩容与四张流派改装卡",
+	_check("升级池含护盾/蓝条扩容与五张流派改装卡",
 		Defs.UPGRADES.has("shield_max") and Defs.UPGRADES.has("energy_max")
 		and Defs.UPGRADES.has("mod_gravity") and Defs.UPGRADES.has("mod_deceive")
-		and Defs.UPGRADES.has("mod_billiard") and Defs.UPGRADES.has("mod_trap"))
+		and Defs.UPGRADES.has("mod_billiard") and Defs.UPGRADES.has("mod_trap")
+		and Defs.UPGRADES.has("mod_skip"))
 	_kill(r)
 	_kill(r2)
 
@@ -2397,6 +2401,132 @@ func _test_shop_shelves() -> void:
 	r.destroy_and_take(0)
 	_check("丢弃后回到商店面板并拿到道具",
 		r.state == Run.State.SHOP and r.inventory.has("flare"))
+	_kill(r)
+
+## 1.7.0 终局：普通敌人止步于 RUN_NORMAL_LAST，倒数第二个检查站立刻刷
+## 最终 boss，boss 不能被检查站导弹跳过；倒下才出现最终检查站，进入即通关。
+func _test_endgame() -> void:
+	var r := _new_run(4401)
+	r.no_stream = true
+	r.galaxy.bodies.clear()
+	_clear_arena(r)
+	r.ship.position = Vector2.ZERO
+	r.ship.vel = Vector2.ZERO
+	# 普通层仍然正常刷普通敌人。
+	r.depth = EG.RUN_NORMAL_LAST
+	r.spawn_enemy()
+	_check("普通层刷普通敌人而不是 boss",
+		r.current_enemy != null and r.current_enemy.kind != "boss",
+		"kind=%s" % (r.current_enemy.kind if r.current_enemy != null else "none"))
+	_clear_arena(r)
+	# 倒数第二个检查站（深度 RUN_NORMAL_LAST 所在段）立即刷最终 boss。
+	var leg: int = EG.RUN_NORMAL_LAST - 1
+	r.depth = EG.RUN_NORMAL_LAST
+	r.route.next_enemy = leg
+	r.checkpoint_zone = r.make_zone("checkpoint", r.ship.position)
+	r.checkpoint_leg = leg
+	r._enter_checkpoint()
+	var boss: Enemy = r.current_enemy
+	_check("倒数第二个检查站过去后立即刷出最终 boss",
+		r.final_boss_spawned and boss != null and boss.kind == "boss",
+		"kind=%s depth=%d" % [boss.kind if boss != null else "none", r.depth])
+	_check("最终 boss 固定 900 血、不吃深度成长",
+		boss != null and absf(boss.max_hp - EG.FINAL_BOSS_HP) < 0.01,
+		"hp=%.0f" % (boss.max_hp if boss != null else -1.0))
+	# 检查站导弹不能清掉 boss（“不能被跳过”）。
+	var cleared: int = r._checkpoint_fire()
+	_check("检查站导弹无法跳过最终 boss",
+		boss != null and r.enemies.has(boss) and cleared == 0,
+		"cleared=%d" % cleared)
+	# 击败 boss → 最终检查站出现，进入即通关。
+	boss.hp = 1.0
+	r.damage_enemy(boss, 999.0, boss.position, true)
+	_check("击败最终 boss 后刷出最终检查站",
+		r.final_boss_dead and r.checkpoint_zone != null
+		and r.checkpoint_leg == EG.FINAL_CHECKPOINT_LEG,
+		"leg=%d" % r.checkpoint_leg)
+	_check("boss 倒下后不再刷新主敌人", r.enemies.is_empty() and r.current_enemy == null)
+	r.ship.position = r.checkpoint_zone.position
+	r.ship.vel = Vector2.ZERO
+	r._zone_checks()
+	_check("进入最终检查站即通关", r.state == Run.State.WON, "state=%d" % r.state)
+	_kill(r)
+	# 不走检查站的另一条路径：玩家把深度 30 的敌人正常打掉后，8 秒计时结束
+	# 由 spawn_enemy 自己刷出 boss。
+	var r2 := _new_run(4403)
+	r2.no_stream = true
+	r2.galaxy.bodies.clear()
+	_clear_arena(r2)
+	r2.depth = EG.FINAL_BOSS_DEPTH
+	r2.spawn_enemy()
+	_check("深度 31 的 spawn_enemy 直接刷最终 boss",
+		r2.current_enemy != null and r2.current_enemy.kind == "boss",
+		"kind=%s" % (r2.current_enemy.kind if r2.current_enemy != null else "none"))
+	_kill(r2)
+
+## 1.7.0 逃课流：五张改装分别接在点按加力、高速减伤、真伤刮削、
+## 低血续航与跳站补给上；它没有任何爆发伤害，终局只能刮痧。
+func _test_skip_school() -> void:
+	var r := _new_run(4402)
+	r.no_stream = true
+	r.galaxy.bodies.clear()
+	_clear_arena(r)
+	r.ship.position = Vector2.ZERO
+	r.ship.vel = Vector2.ZERO
+	var e := _make_attacker_at(r, Vector2(900, 0), "turret", 1)
+	e.speed_in = 0.0
+	e.speed_out = 0.0
+	e.fire_timer = 99.0
+	for i in range(3):
+		r.add_mod("skip_scrape")
+	var hp0: float = e.hp
+	r.damage_enemy(e, 10.0, e.position, false)
+	_check("刮削弹头每次命中附加 2×层数真伤",
+		absf(hp0 - e.hp - (10.0 + EG.SKIP_SCRAPE_DMG * 3.0)) < 0.01,
+		"dmg=%.1f" % (hp0 - e.hp))
+	for i in range(3):
+		r.add_mod("skip_slipstream")
+	r.ship.vel = Vector2(400, 0)
+	r.ship.shield = 20.0
+	r.ship.invuln = 0.0
+	r.hurt_ship(10.0, "导弹")
+	_check("滑流规避高速减伤 36%",
+		absf(r.ship.shield - (20.0 - 10.0 * 0.64)) < 0.01,
+		"shield=%.2f" % r.ship.shield)
+	r.ship.vel = Vector2.ZERO
+	r.ship.shield = 20.0
+	r.ship.invuln = 0.0
+	r.hurt_ship(10.0, "导弹")
+	_check("滑流规避低速不减伤", absf(r.ship.shield - 10.0) < 0.01,
+		"shield=%.2f" % r.ship.shield)
+	for i in range(2):
+		r.add_mod("skip_afterburner")
+	r._update_mods(0.0)
+	_check("抢跑喷口把点按加力冲量提高 40/层",
+		absf(r.ship.boost_burst_bonus - EG.SKIP_BURST_BONUS * 2.0) < 0.01
+		and absf(r.ship.boost_burst_cd_bonus - EG.SKIP_BURST_CD * 2.0) < 0.01,
+		"bonus=%.1f cd=%.2f" % [r.ship.boost_burst_bonus, r.ship.boost_burst_cd_bonus])
+	r.add_mod("skip_last_stand")
+	r.ship.shield_max = 20.0
+	r.ship.shield = 5.0
+	r.ship.energy = 20.0
+	r.skip_low_timer = 0.0
+	r._update_mods(0.1)
+	_check("末路续航低血时回盾回蓝",
+		r.ship.shield > 5.0 and r.ship.energy > 20.0,
+		"shield=%.1f energy=%.1f" % [r.ship.shield, r.ship.energy])
+	var skip_total := 0
+	for id in Defs.MOD_ORDER:
+		if str(Defs.MODS[id]["school"]) == "skip":
+			skip_total += 1
+	_check("逃课流共有 5 张改装",
+		skip_total == 5 and Defs.UPGRADES.has("mod_skip"),
+		"mods=%d" % skip_total)
+	var roll_rng := RandomNumberGenerator.new()
+	roll_rng.seed = 4402
+	var mid: String = r.roll_mod_in_school("skip", roll_rng)
+	_check("逃课改装卡只抽逃课流改装",
+		Defs.MODS.has(mid) and str(Defs.MODS[mid]["school"]) == "skip", mid)
 	_kill(r)
 
 func _test_bot_playability() -> Dictionary:

@@ -22,6 +22,9 @@ var boost_mult := 1.0
 var fuel_cost_mult := 1.0
 ## 战地整备：免费加力窗口内不消耗加力槽与燃料。
 var boost_free := false
+## 逃课流「抢跑喷口」：点按加力的瞬时冲量与冷却修正，由 Run._update_mods 写入。
+var boost_burst_bonus := 0.0
+var boost_burst_cd_bonus := 0.0
 var boost_ready := true
 var thrusting := false
 var boosting := false
@@ -202,7 +205,7 @@ func step(delta: float, dir: Vector2, want_boost: bool) -> void:
 ## 甩掉导弹指向的手段。加力槽按固定 0.8 秒计费，燃料仍按实际 Δv 扣。
 func _apply_boost_burst(dir_n: Vector2) -> void:
 	var before := vel.length()
-	var nv := vel + dir_n * EG.SHIP_BOOST_BURST
+	var nv := vel + dir_n * (EG.SHIP_BOOST_BURST + boost_burst_bonus)
 	var cap: float = maxf(before, EG.SHIP_MAX_SPEED * EG.SHIP_BOOST_SPEED_MULT)
 	if nv.length() > cap:
 		nv = nv.normalized() * cap
@@ -216,7 +219,7 @@ func _apply_boost_burst(dir_n: Vector2) -> void:
 		if boost_meter <= 0.02:
 			boost_meter = 0.0
 			boost_ready = false
-	_burst_cd = EG.SHIP_BOOST_BURST_CD
+	_burst_cd = maxf(0.15, EG.SHIP_BOOST_BURST_CD - boost_burst_cd_bonus)
 	_boost_idle = 0.0
 	if run != null:
 		Fx.warp(run.fx_layer, position, Color(0.55, 0.9, 1.0, 0.55))

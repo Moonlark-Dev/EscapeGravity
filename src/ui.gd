@@ -1093,7 +1093,7 @@ func _on_device_changed(_pad: bool) -> void:
 			show_skill_replace(run.skills, str(run._pending_skill))
 		Run.State.DESTROY:
 			show_destroy(run.inventory, str(run._pending_item))
-		Run.State.DEAD:
+		Run.State.DEAD, Run.State.WON:
 			if not _last_summary.is_empty():
 				show_gameover(_last_summary)
 
@@ -1674,6 +1674,7 @@ func hide_destroy() -> void:
 
 func show_gameover(summary: Dictionary) -> void:
 	_last_summary = summary
+	var won := bool(summary.get("won", false))
 	overlay.visible = true
 	_set_overlay_mode(true)
 	info_root.visible = false
@@ -1681,7 +1682,10 @@ func show_gameover(summary: Dictionary) -> void:
 	_clear_overlay()
 	_dim_background()
 	var panel := _center_panel(820.0, 540.0)
-	_title(panel, "引力逃逸失败", 26, 38, EG.C_MAGENTA)
+	if won:
+		_title(panel, "航道贯通", 26, 38, EG.C_MINT)
+	else:
+		_title(panel, "引力逃逸失败", 26, 38, EG.C_MAGENTA)
 	var reason := Assets.label(summary.get("reason", ""), 16, EG.C_AMBER)
 	reason.position = Vector2(0, 80)
 	reason.size = Vector2(panel.size.x, 24)
